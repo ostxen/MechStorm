@@ -20,23 +20,18 @@ namespace MechStorm.Runtime
     /// </summary>
     public sealed class BattleRuntime : IDisposable
     {
-        private readonly Transform _plane;
-        private readonly Renderer _planeRenderer;
-        private readonly Vector3 _originalPlanePosition;
-        private readonly Vector3 _originalPlaneScale;
-        private readonly MaterialPropertyBlock _originalPlaneProperties;
+        private readonly BoxCollider _boardCollider;
         private readonly Dictionary<CombatUnit, CombatUnitVisual> _combatUnitVisuals = new();
         private readonly Dictionary<Collider, CombatUnit> _combatUnitColliders = new();
         private readonly Dictionary<CombatUnit, Transform> _healthBarAnchors = new();
-        private bool _boardChanged;
         private bool _disposed;
         private BattleRangeHighlighter _rangeHighlighter;
         private BattleGridFocusIndicator _gridFocusIndicator;
         private Material _overlayMaterial;
         private BattleBoardInputReader _boardInputReader;
 
-        public BattleScenarioBuildResult Scenario { get; private set; }
-        public BattleSession Session => Scenario?.BattleSession;
+        public BattleLevelBuildResult Level { get; private set; }
+        public BattleSession Session => Level?.BattleSession;
         public GridCoordinateConverter Coordinates { get; private set; }
         public Camera BattleCamera { get; private set; }
         public Transform UnitRoot { get; private set; }
@@ -47,24 +42,22 @@ namespace MechStorm.Runtime
         public BattleInteractionController InteractionController { get; private set; }
         public BattleCameraController CameraController { get; private set; }
 
-        public BattleRuntime(BattleScenarioBuildResult scenario, Transform plane, Camera battleCamera,
-            Transform unitParent, float cellSize, Vector3 boardOrigin, Color boardColor)
+        public BattleRuntime(BattleLevelBuildResult level, BoxCollider boardCollider, Camera battleCamera, Transform unitParent, float cellSize)
         {
-            var renderer = ValidateSceneBindings(plane, battleCamera, unitParent, cellSize, boardOrigin);
-            if (scenario == null) throw new ArgumentNullException(nameof(scenario));
-            _plane = plane;
-            _planeRenderer = renderer;
-            _originalPlanePosition = plane.position;
-            _originalPlaneScale = plane.localScale;
-            _originalPlaneProperties = new MaterialPropertyBlock();
-            renderer.GetPropertyBlock(_originalPlaneProperties);
-            Scenario = scenario;
-            Coordinates = new GridCoordinateConverter(cellSize, boardOrigin);
+            Level = level;
+            _boardCollider = boardCollider;
+            var bounds = boardCollider.bounds;
+            // 逻辑格数来自关卡，地面不随配置拉伸。误配时在显示单位前报错。
+            if (cellSize <= 0f || !Mathf.Approximately(bounds.size.x, Session.Grid.Width * cellSize) ||
+                !Mathf.Approximately(bounds.size.z, Session.Grid.Height * cellSize))
+                throw new InvalidOperationException($"地图点选范围 {bounds.size} 与逻辑棋盘 {Session.Grid.Width}×{Session.Grid.Height}、格宽 {cellSize} 不匹配。");
+            Coordinates = new GridCoordinateConverter(cellSize, new Vector3(bounds.min.x, bounds.max.y, bounds.min.z));
             BattleCamera = battleCamera;
+            UnitRoot = new GameObject("BattleCombatUnits").transform;
+            UnitRoot.SetParent(unitParent, true);
             try
             {
-                CreateSceneObjects(unitParent, Session.Grid.Width, Session.Grid.Height, cellSize, boardOrigin, boardColor);
-                CreateUnitViews(scenario.Units, cellSize);
+                CreateUnitViews(level.Units, cellSize);
                 UnitStatusPresenter = new BattleUnitStatusPresenter(_healthBarAnchors, BattleCamera);
             }
             catch
@@ -91,16 +84,17 @@ namespace MechStorm.Runtime
                 CameraController = new BattleCameraController(BattleCamera, Coordinates,
                     bindings.CameraSettings, new Rect(Coordinates.Origin.x, Coordinates.Origin.z,
                         Session.Grid.Width * Coordinates.CellSize, Session.Grid.Height * Coordinates.CellSize));
+                CameraController.SynchronizeActor(Session.CurrentCombatUnit);
                 _overlayMaterial = new Material(Shader.Find("Sprites/Default")) { name = "BattleOverlayMaterial" };
                 _rangeHighlighter = new BattleRangeHighlighter(Session.Grid.Width, Session.Grid.Height,
                     Coordinates, _overlayMaterial, bindings.GridOverlayStyle);
                 _gridFocusIndicator = new BattleGridFocusIndicator(Coordinates.CellSize, Coordinates,
                     _overlayMaterial, bindings.GridFocusColor);
-                _boardInputReader = new BattleBoardInputReader(BattleCamera, _plane.GetComponent<Collider>(),
+                _boardInputReader = new BattleBoardInputReader(BattleCamera, _boardCollider,
                     Coordinates, _combatUnitColliders, bindings.BattleInputLayerMask,
                     bindings.CameraSettings.DragThreshold, CameraController.Pan, IsPointerOverUI);
                 InteractionController = new BattleInteractionController(Session, _combatUnitVisuals,
-                    _boardInputReader, _rangeHighlighter, _gridFocusIndicator, Scenario.AbilitiesByUnitId);
+                    _boardInputReader, _rangeHighlighter, _gridFocusIndicator, Level.AbilitiesByUnitId);
             }
             catch
             {
@@ -179,55 +173,6 @@ namespace MechStorm.Runtime
             CameraController.Move(direction, unscaledDeltaTime);
         }
 
-        private static Renderer ValidateSceneBindings(Transform plane, Camera battleCamera, Transform unitParent,
-            float cellSize, Vector3 boardOrigin)
-        {
-            if (plane == null)
-            {
-                throw new ArgumentNullException(nameof(plane));
-            }
-
-            if (battleCamera == null)
-            {
-                throw new ArgumentNullException(nameof(battleCamera));
-            }
-
-            if (unitParent == null)
-            {
-                throw new ArgumentNullException(nameof(unitParent));
-            }
-
-            if (!plane.TryGetComponent<Renderer>(out var renderer) || !plane.TryGetComponent<Collider>(out _))
-            {
-                throw new ArgumentException("Battle plane requires a Renderer and Collider.", nameof(plane));
-            }
-
-            if (!IsFinite(cellSize) || cellSize <= 0f)
-            {
-                throw new ArgumentOutOfRangeException(nameof(cellSize), "Cell size must be finite and greater than zero.");
-            }
-
-            if (!IsFinite(boardOrigin.x) || !IsFinite(boardOrigin.y) || !IsFinite(boardOrigin.z))
-            {
-                throw new ArgumentException("Board origin must be finite.", nameof(boardOrigin));
-            }
-
-            return renderer;
-        }
-
-        private static bool IsFinite(float value)
-        {
-            return !float.IsNaN(value) && !float.IsInfinity(value);
-        }
-
-        private void CreateSceneObjects(Transform unitParent, int width, int height, float cellSize, Vector3 origin, Color color)
-        {
-            UnitRoot = new GameObject("BattleCombatUnits").transform;
-            UnitRoot.SetParent(unitParent, true);
-            _boardChanged = true;
-            new BattleBoardRenderer().Initialize(width, height, cellSize, origin, _plane, color);
-        }
-
         private void CreateUnitViews(IReadOnlyList<CombatUnit> combatUnits, float cellSize)
         {
             foreach (var combatUnit in combatUnits)
@@ -286,20 +231,10 @@ namespace MechStorm.Runtime
                 UnityEngine.Object.Destroy(UnitRoot.gameObject);
             }
 
-            if (_boardChanged && _plane != null)
-            {
-                _plane.position = _originalPlanePosition;
-                _plane.localScale = _originalPlaneScale;
-                if (_planeRenderer != null)
-                {
-                    _planeRenderer.SetPropertyBlock(_originalPlaneProperties);
-                }
-            }
-
             UnitRoot = null;
             BattleCamera = null;
             Coordinates = null;
-            Scenario = null;
+            Level = null;
             UnitStatusPresenter = null;
             _combatUnitVisuals.Clear();
             _combatUnitColliders.Clear();

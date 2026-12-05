@@ -18,10 +18,14 @@ public partial class Tables
     private readonly Func<string, ByteBuf> _loader;
     private bool _failed;
 
-    private Battle.TbScenario m_TbScenario;
-    public Battle.TbScenario TbScenario =>
-        LoadTable(ref m_TbScenario, "battle_tbscenario",
-            buffer => new Battle.TbScenario(buffer), table => table.ResolveRef(this));
+    private Battle.TbBattleLevel m_TbBattleLevel;
+    public Battle.TbBattleLevel TbBattleLevel =>
+        LoadTable(ref m_TbBattleLevel, "battle_tbbattlelevel",
+            buffer => new Battle.TbBattleLevel(buffer), table => table.ResolveRef(this));
+    private Battle.TbBattleMap m_TbBattleMap;
+    public Battle.TbBattleMap TbBattleMap =>
+        LoadTable(ref m_TbBattleMap, "battle_tbbattlemap",
+            buffer => new Battle.TbBattleMap(buffer), table => table.ResolveRef(this));
     private Battle.TbDeployment m_TbDeployment;
     public Battle.TbDeployment TbDeployment =>
         LoadTable(ref m_TbDeployment, "battle_tbdeployment",

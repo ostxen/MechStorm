@@ -6,14 +6,19 @@
     <var name="Neutral" value="2" />
   </enum>
 
-  <bean name="Scenario" comment="关卡棋盘定义">
+  <bean name="BattleLevel" comment="战斗关卡定义">
     <var name="id" type="int#range=[1,)" comment="关卡ID" />
+    <var name="mapId" type="int#ref=Battle.TbBattleMap" comment="地图ID" />
+  </bean>
+  <bean name="BattleMap" comment="可复用地图定义">
+    <var name="id" type="int#range=[1,)" comment="地图ID" />
+    <var name="prefabAddress" type="string!" comment="地图 Prefab 的 YooAsset 地址" />
     <var name="boardWidth" type="int#range=[1,)" comment="棋盘宽度" />
     <var name="boardHeight" type="int#range=[1,)" comment="棋盘高度" />
   </bean>
   <bean name="Deployment" comment="关卡出战单位">
     <var name="id" type="int#range=[1,)" comment="部署记录ID" />
-    <var name="scenarioId" type="int#ref=Battle.TbScenario" comment="所属关卡ID" />
+    <var name="levelId" type="int#ref=Battle.TbBattleLevel" comment="所属关卡ID" />
     <var name="unitId" type="int#range=[1,)" comment="本场单位ID" />
     <var name="spawnOrder" type="int#range=[1,)" comment="出场顺序" />
     <var name="faction" type="CombatFaction" comment="单位所属阵营" />
@@ -28,7 +33,8 @@
     <var name="slotOrder" type="int#range=[1,)" comment="携带技能顺序" />
   </bean>
 
-  <table name="TbScenario" value="Scenario" input="Battle/Scenario.xlsx" mode="map" index="id" />
+  <table name="TbBattleLevel" value="BattleLevel" input="Battle/BattleLevel.xlsx" mode="map" index="id" />
+  <table name="TbBattleMap" value="BattleMap" input="Battle/BattleMap.xlsx" mode="map" index="id" />
   <table name="TbDeployment" value="Deployment" input="Battle/Deployment.xlsx" mode="map" index="id" />
   <table name="TbUnitSkill" value="UnitSkill" input="Battle/UnitSkill.xlsx" mode="list" index="deploymentId+skillId" />
 </module>

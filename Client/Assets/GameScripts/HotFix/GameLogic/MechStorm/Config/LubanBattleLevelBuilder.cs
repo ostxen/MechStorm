@@ -17,16 +17,16 @@ namespace MechStorm.Config
     /// 将配置投影到当前原型规则：躯干耐久代表整机、唯一武器确定伤害、每回合满AP。
     /// 四部位独立结算、驾驶倍率和完整技能机制不属于此适配层。
     /// </summary>
-    public sealed class LubanBattleScenarioBuilder
+    public sealed class LubanBattleLevelBuilder
     {
-        public BattleScenarioBuildResult Build(Tables tables, int scenarioId)
+        public BattleLevelBuildResult Build(Tables tables, int levelId)
         {
-            var scenario = tables.TbScenario.Get(scenarioId);
-            var deployments = tables.TbDeployment.DataList.Where(d => d.ScenarioId == scenarioId)
+            var map = tables.TbBattleLevel.Get(levelId).MapId_Ref;
+            var deployments = tables.TbDeployment.DataList.Where(d => d.LevelId == levelId)
                 .OrderBy(d => d.SpawnOrder).ToList();
             Require(deployments.Count == 4 && deployments.Count(d => d.Faction == GameConfig.Battle.CombatFaction.TeamA) == 2 &&
                 deployments.Count(d => d.Faction == GameConfig.Battle.CombatFaction.TeamB) == 2, "当前关卡必须为2v2且无中立单位。");
-            Require(scenario.BoardWidth > 0 && scenario.BoardHeight > 0, "棋盘尺寸必须为正数。");
+            Require(map.BoardWidth > 0 && map.BoardHeight > 0, "棋盘尺寸必须为正数。");
             var unitIds = new HashSet<int>();
             var orders = new HashSet<int>();
             var positions = new HashSet<GridPosition>();
@@ -39,8 +39,8 @@ namespace MechStorm.Config
                 var position = new GridPosition(deployment.X, deployment.Y);
                 Require(deployment.UnitId > 0 && unitIds.Add(deployment.UnitId), $"部署{deployment.Id}单位ID重复或非法。");
                 Require(deployment.SpawnOrder > 0 && orders.Add(deployment.SpawnOrder), $"部署{deployment.Id}出场顺序重复或非法。");
-                Require(deployment.X >= 0 && deployment.Y >= 0 && deployment.X < scenario.BoardWidth &&
-                    deployment.Y < scenario.BoardHeight && positions.Add(position), $"部署{deployment.Id}位置越界或重复。");
+                Require(deployment.X >= 0 && deployment.Y >= 0 && deployment.X < map.BoardWidth &&
+                    deployment.Y < map.BoardHeight && positions.Add(position), $"部署{deployment.Id}位置越界或重复。");
                 var loadout = tables.TbMechLoadout.Get(deployment.MechLoadoutId);
                 ValidateParts(tables, loadout);
                 var pilot = tables.TbPilot.Get(deployment.PilotId);
@@ -61,7 +61,7 @@ namespace MechStorm.Config
                 (deployment.Faction == GameConfig.Battle.CombatFaction.TeamA ? teamA : teamB).Add(unit);
                 abilities.Add(unit.UnitId, BuildAbilities(tables, deployment.Id, pilot.Id, weapon));
             }
-            return new BattleScenarioBuildResult(new BattleSession(scenario.BoardWidth, scenario.BoardHeight, teamA, teamB), units, abilities);
+            return new BattleLevelBuildResult(new BattleSession(map.BoardWidth, map.BoardHeight, teamA, teamB), units, abilities);
         }
 
         private static void ValidateParts(Tables tables, MechLoadout loadout)

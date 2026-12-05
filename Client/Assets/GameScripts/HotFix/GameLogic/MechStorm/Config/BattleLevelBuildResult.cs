@@ -11,7 +11,7 @@ namespace MechStorm.Config
     /// <summary>
     /// 保存一次成功构建得到的对局、单位和单位技能映射。
     /// </summary>
-    public sealed class BattleScenarioBuildResult
+    public sealed class BattleLevelBuildResult
     {
         private static readonly IReadOnlyList<AbilityDefinition> EmptyAbilities =
             Array.Empty<AbilityDefinition>();
@@ -24,7 +24,7 @@ namespace MechStorm.Config
         public IReadOnlyDictionary<int, IReadOnlyList<AbilityDefinition>> AbilitiesByUnitId =>
             _abilitiesByUnitId;
 
-        internal BattleScenarioBuildResult(
+        internal BattleLevelBuildResult(
             BattleSession battleSession,
             IEnumerable<CombatUnit> units,
             IDictionary<int, IReadOnlyList<AbilityDefinition>> abilitiesByUnitId)

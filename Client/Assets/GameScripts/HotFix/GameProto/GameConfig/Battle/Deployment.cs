@@ -20,8 +20,8 @@ public sealed partial class Deployment : Luban.BeanBase
     public Deployment(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        ScenarioId = _buf.ReadInt();
-        ScenarioId_Ref = null;
+        LevelId = _buf.ReadInt();
+        LevelId_Ref = null;
         UnitId = _buf.ReadInt();
         SpawnOrder = _buf.ReadInt();
         Faction = (Battle.CombatFaction)_buf.ReadInt();
@@ -45,8 +45,8 @@ public sealed partial class Deployment : Luban.BeanBase
     /// <summary>
     /// 所属关卡ID
     /// </summary>
-    public readonly int ScenarioId;
-    public Battle.Scenario ScenarioId_Ref;
+    public readonly int LevelId;
+    public Battle.BattleLevel LevelId_Ref;
     /// <summary>
     /// 本场单位ID
     /// </summary>
@@ -83,7 +83,7 @@ public sealed partial class Deployment : Luban.BeanBase
 
     public  void ResolveRef(Tables tables)
     {
-        ScenarioId_Ref = tables.TbScenario.GetOrDefault(ScenarioId);
+        LevelId_Ref = tables.TbBattleLevel.GetOrDefault(LevelId);
         PilotId_Ref = tables.TbPilot.GetOrDefault(PilotId);
         MechLoadoutId_Ref = tables.TbMechLoadout.GetOrDefault(MechLoadoutId);
     }
@@ -92,7 +92,7 @@ public sealed partial class Deployment : Luban.BeanBase
     {
         return "{ "
         + "id:" + Id + ","
-        + "scenarioId:" + ScenarioId + ","
+        + "levelId:" + LevelId + ","
         + "unitId:" + UnitId + ","
         + "spawnOrder:" + SpawnOrder + ","
         + "faction:" + Faction + ","

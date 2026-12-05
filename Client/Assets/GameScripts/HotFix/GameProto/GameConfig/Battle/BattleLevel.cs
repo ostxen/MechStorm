@@ -13,20 +13,20 @@ using Luban;
 namespace GameConfig.Battle
 {
 /// <summary>
-/// 关卡棋盘定义
+/// 战斗关卡定义
 /// </summary>
-public sealed partial class Scenario : Luban.BeanBase
+public sealed partial class BattleLevel : Luban.BeanBase
 {
-    public Scenario(ByteBuf _buf) 
+    public BattleLevel(ByteBuf _buf) 
     {
         Id = _buf.ReadInt();
-        BoardWidth = _buf.ReadInt();
-        BoardHeight = _buf.ReadInt();
+        MapId = _buf.ReadInt();
+        MapId_Ref = null;
     }
 
-    public static Scenario DeserializeScenario(ByteBuf _buf)
+    public static BattleLevel DeserializeBattleLevel(ByteBuf _buf)
     {
-        return new Battle.Scenario(_buf);
+        return new Battle.BattleLevel(_buf);
     }
 
     /// <summary>
@@ -34,27 +34,24 @@ public sealed partial class Scenario : Luban.BeanBase
     /// </summary>
     public readonly int Id;
     /// <summary>
-    /// 棋盘宽度
+    /// 地图ID
     /// </summary>
-    public readonly int BoardWidth;
-    /// <summary>
-    /// 棋盘高度
-    /// </summary>
-    public readonly int BoardHeight;
+    public readonly int MapId;
+    public Battle.BattleMap MapId_Ref;
    
-    public const int __ID__ = -86409210;
+    public const int __ID__ = 643442038;
     public override int GetTypeId() => __ID__;
 
     public  void ResolveRef(Tables tables)
     {
+        MapId_Ref = tables.TbBattleMap.GetOrDefault(MapId);
     }
 
     public override string ToString()
     {
         return "{ "
         + "id:" + Id + ","
-        + "boardWidth:" + BoardWidth + ","
-        + "boardHeight:" + BoardHeight + ","
+        + "mapId:" + MapId + ","
         + "}";
     }
 }

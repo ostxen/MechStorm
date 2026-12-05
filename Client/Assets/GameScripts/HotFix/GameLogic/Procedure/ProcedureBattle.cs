@@ -20,6 +20,7 @@ namespace GameLogic
         private const string ObjectiveDescription = "全灭敌方单位";
         private CancellationTokenSource _lifetime;
         private BattleRuntime _runtime;
+        private GameObject _mapInstance;
         private LoadingUI _loading;
         private BattleHUDUI _hud;
         private BattleMenuUI _battleMenu;
@@ -80,7 +81,8 @@ namespace GameLogic
                 throw new GameFrameworkException("Battle 场景加载失败。");
             }
 
-            CreateRuntime(scene);
+            await CreateRuntimeAsync(scene, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             _loading.SetProgress(0.85f);
             ChangeBattlePhase(BattleFlowPhase.Preparation);
         }
@@ -114,7 +116,8 @@ namespace GameLogic
             var enterBattle = new UniTaskCompletionSource();
             preparation.EnterBattleRequested += () => enterBattle.TrySetResult();
             preparation.MenuRequested += OnBattleMenuRequested;
-            await preparation.DisplayAsync(_runtime.Session.GetFactionCombatUnits(CombatFaction.TeamA), ObjectiveDescription, cancellationToken);
+            await preparation.DisplayAsync(_runtime.Session.GetFactionCombatUnits(CombatFaction.TeamA),
+                ObjectiveDescription, cancellationToken);
             _loading.SetProgress(1f);
             await UniTask.Yield(cancellationToken);
             CloseLoading();
@@ -149,7 +152,7 @@ namespace GameLogic
             _hud.MenuRequested += OnBattleMenuRequested;
             _hud.SetObjective(ObjectiveDescription);
             int maxAbilityCount = 0;
-            foreach (var abilities in _runtime.Scenario.AbilitiesByUnitId.Values)
+            foreach (var abilities in _runtime.Level.AbilitiesByUnitId.Values)
             {
                 maxAbilityCount = Math.Max(maxAbilityCount, abilities.Count);
             }
@@ -214,13 +217,31 @@ namespace GameLogic
             _nextProcedureType = typeof(ProcedureBattle);
         }
 
-        private void CreateRuntime(Scene scene)
+        private async UniTask CreateRuntimeAsync(Scene scene, CancellationToken cancellationToken)
         {
             var bindings = GetSceneBindings(scene);
-            var scenario = new LubanBattleScenarioBuilder().Build(ConfigSystem.Instance.Tables, 1);
-            _runtime = new BattleRuntime(scenario, bindings.Plane, bindings.BattleCamera,
-                bindings.UnitParent, bindings.CellSize, bindings.BoardOrigin, bindings.BoardColor);
-            _runtime.InitializePresentation(bindings);
+            var tables = ConfigSystem.Instance.Tables;
+            const int levelId = 1;
+            var level = new LubanBattleLevelBuilder().Build(tables, levelId);
+            var address = tables.TbBattleLevel.Get(levelId).MapId_Ref.PrefabAddress;
+            var map = await GameModule.Resource.LoadGameObjectAsync(address, bindings.MapRoot, cancellationToken);
+            BattleRuntime runtime = null;
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!map || !map.TryGetComponent<BattleMapView>(out var view))
+                    throw new GameFrameworkException($"地图 {address} 未加载或缺少 BattleMapView。");
+                runtime = new BattleRuntime(level, view.BoardCollider, bindings.BattleCamera, bindings.UnitParent, view.CellSize);
+                runtime.InitializePresentation(bindings);
+                _runtime = runtime;
+                _mapInstance = map;
+            }
+            catch
+            {
+                runtime?.Dispose();
+                ReleaseMap(map);
+                throw;
+            }
         }
 
         private static BattleSceneBindings GetSceneBindings(Scene scene)
@@ -298,6 +319,15 @@ namespace GameLogic
             _hud = null;
             _runtime?.Dispose();
             _runtime = null;
+            ReleaseMap(_mapInstance);
+            _mapInstance = null;
+        }
+
+        private static void ReleaseMap(GameObject map)
+        {
+            if (!map) return;
+            map.SetActive(false);
+            UnityEngine.Object.Destroy(map);
         }
 
         private void CloseLoading()

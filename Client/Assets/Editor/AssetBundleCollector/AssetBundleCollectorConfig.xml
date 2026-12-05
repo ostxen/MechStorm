@@ -5,6 +5,9 @@
     <Group GroupActiveRule="EnableGroup" GroupName="Actor" GroupDesc="" AssetTags="">
       <Collector CollectPath="Assets/AssetRaw/Actor" CollectGUID="9c67ce0c9edfd4e4aa1006ee39846d66" CollectType="MainAssetCollector" AddressRule="AddressByFileName" PackRule="PackDirectory" FilterRule="CollectAll" UserData="" AssetTags="" />
     </Group>
+    <Group GroupActiveRule="EnableGroup" GroupName="Maps" GroupDesc="" AssetTags="">
+      <Collector CollectPath="Assets/AssetRaw/Maps" CollectGUID="c9c4a02e0278f9d4793de0d9de6d27cc" CollectType="MainAssetCollector" AddressRule="AddressByFileName" PackRule="PackSeparately" FilterRule="CollectAll" UserData="" AssetTags="" />
+    </Group>
     <Group GroupActiveRule="EnableGroup" GroupName="Audios" GroupDesc="" AssetTags="">
       <Collector CollectPath="Assets/AssetRaw/Audios" CollectGUID="8ef7a411b66e70f4cb65c2233c9a0868" CollectType="MainAssetCollector" AddressRule="AddressByFileName" PackRule="PackDirectory" FilterRule="CollectAll" UserData="" AssetTags="" />
     </Group>

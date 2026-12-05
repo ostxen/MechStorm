@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace MechStorm.Config.Tests
 {
-    public sealed class LubanBattleScenarioBuilderTests
+    public sealed class LubanBattleLevelBuilderTests
     {
         private static Tables Load()
         {
@@ -26,8 +26,9 @@ namespace MechStorm.Config.Tests
         public void Build_ProjectsAllFourUnitsAndResolvedSkills()
         {
             var tables = Load();
-            var result = new LubanBattleScenarioBuilder().Build(tables, 1);
-            Assert.AreEqual(15, result.BattleSession.Grid.Width);
+            var result = new LubanBattleLevelBuilder().Build(tables, 1);
+            Assert.AreEqual(20, result.BattleSession.Grid.Width);
+            Assert.AreEqual(20, result.BattleSession.Grid.Height);
             CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, result.Units.Select(u => u.UnitId));
             CollectionAssert.AreEqual(new[] { 200, 150, 200, 300 }, result.Units.Select(u => u.MechRuntime.CurrentDurability));
             CollectionAssert.AreEqual(new[] { 9, 10, 8, 9 }, result.Units.Select(u => u.PilotRuntime.CurrentActionPoint));
@@ -71,7 +72,7 @@ namespace MechStorm.Config.Tests
         public void Build_RepeatedBuildsHaveIndependentRuntimeAndDoNotMutateTables()
         {
             var tables = Load();
-            var builder = new LubanBattleScenarioBuilder();
+            var builder = new LubanBattleLevelBuilder();
             var first = builder.Build(tables, 1);
             first.Units[0].PilotRuntime.TrySpendActionPoint(3);
             var second = builder.Build(tables, 1);
@@ -95,10 +96,10 @@ namespace MechStorm.Config.Tests
         }
 
         [Test]
-        public void BattleLoop_CompletesAndRebuildsFreshScenarioFromSameTables()
+        public void BattleLoop_CompletesAndRebuildsFreshBattleLevelFromSameTables()
         {
             var tables = Load();
-            var builder = new LubanBattleScenarioBuilder();
+            var builder = new LubanBattleLevelBuilder();
             var battle = builder.Build(tables, 1);
             MoveAndWait(battle, 1, new Vector2Int(5, 4));
             MoveAndWait(battle, 2, new Vector2Int(4, 5));
@@ -139,27 +140,27 @@ namespace MechStorm.Config.Tests
             CollectionAssert.AreEqual(new[] { 200, 150, 0, 0 }, battle.Units.Select(u => u.MechRuntime.CurrentDurability));
         }
 
-        private static void MoveAndWait(BattleScenarioBuildResult battle, int actor, Vector2Int position)
+        private static void MoveAndWait(BattleLevelBuildResult battle, int actor, Vector2Int position)
         {
             Move(battle, actor, position);
             EndAction(battle, actor);
         }
 
-        private static void Move(BattleScenarioBuildResult battle, int actor, Vector2Int position)
+        private static void Move(BattleLevelBuildResult battle, int actor, Vector2Int position)
         {
             Assert.AreEqual(actor, battle.BattleSession.CurrentCombatUnit.UnitId);
             var result = battle.BattleSession.TryMoveCurrentCombatUnit(position);
             Assert.IsTrue(result.IsSuccess, result.FailureReason.ToString());
         }
 
-        private static void EndAction(BattleScenarioBuildResult battle, int actor)
+        private static void EndAction(BattleLevelBuildResult battle, int actor)
         {
             Assert.AreEqual(actor, battle.BattleSession.CurrentCombatUnit.UnitId);
             var result = battle.BattleSession.EndCurrentUnitAction();
             Assert.IsTrue(result.IsSuccess, result.FailureReason.ToString());
         }
 
-        private static void UseAttack(BattleScenarioBuildResult battle, int actor, int targetId, bool ability)
+        private static void UseAttack(BattleLevelBuildResult battle, int actor, int targetId, bool ability)
         {
             Assert.AreEqual(actor, battle.BattleSession.CurrentCombatUnit.UnitId);
             var target = battle.Units.Single(u => u.UnitId == targetId);
@@ -172,7 +173,7 @@ namespace MechStorm.Config.Tests
         [Test]
         public void Starfall_RealConfigurationUsesOwnFourCellRangeAndEndsActorAfterThreeAP()
         {
-            var battle = new LubanBattleScenarioBuilder().Build(Load(), 1);
+            var battle = new LubanBattleLevelBuilder().Build(Load(), 1);
             var session = battle.BattleSession;
             var ability = battle.GetAbilitiesForUnit(1).Single(s => s.AbilityId == 1004);
             Assert.AreEqual("星坠闪", ability.Name);
@@ -215,7 +216,7 @@ namespace MechStorm.Config.Tests
         {
             var tables = Load();
             ((IList<GameConfig.Battle.Deployment>)tables.TbDeployment.DataList)[1] = tables.TbDeployment.DataList[0];
-            Assert.Throws<InvalidDataException>(() => new LubanBattleScenarioBuilder().Build(tables, 1));
+            Assert.Throws<InvalidDataException>(() => new LubanBattleLevelBuilder().Build(tables, 1));
         }
 
         [Test]
@@ -224,7 +225,7 @@ namespace MechStorm.Config.Tests
             var tables = Load();
             ((IList<GameConfig.Mech.MechLoadoutWeapon>)tables.TbMechLoadoutWeapon.DataList).Add(tables.TbMechLoadoutWeapon.DataList[0]);
             StringAssert.Contains("一把武器", Assert.Throws<InvalidDataException>(
-                () => new LubanBattleScenarioBuilder().Build(tables, 1)).Message);
+                () => new LubanBattleLevelBuilder().Build(tables, 1)).Message);
         }
 
         [Test]
@@ -233,7 +234,7 @@ namespace MechStorm.Config.Tests
             var tables = Load();
             ((IList<GameConfig.Pilot.PilotSkill>)tables.TbPilotSkill.DataList).Clear();
             StringAssert.Contains("技能池", Assert.Throws<InvalidDataException>(
-                () => new LubanBattleScenarioBuilder().Build(tables, 1)).Message);
+                () => new LubanBattleLevelBuilder().Build(tables, 1)).Message);
         }
 
         [Test]
@@ -242,7 +243,7 @@ namespace MechStorm.Config.Tests
             var tables = Load();
             tables.TbSkill.Get(9001).Definition.Effects.Add(tables.TbSkill.Get(1002).Definition.Effects[0]);
             StringAssert.Contains("单个攻击效果", Assert.Throws<InvalidDataException>(
-                () => new LubanBattleScenarioBuilder().Build(tables, 1)).Message);
+                () => new LubanBattleLevelBuilder().Build(tables, 1)).Message);
         }
 
         [Test]
@@ -252,7 +253,7 @@ namespace MechStorm.Config.Tests
             var activation = (GameConfig.Skill.FixedRangeManualActivation)tables.TbSkill.Get(9001).Definition.Activation;
             activation.UseConditions.Clear();
             StringAssert.Contains("武器条件", Assert.Throws<InvalidDataException>(
-                () => new LubanBattleScenarioBuilder().Build(tables, 1)).Message);
+                () => new LubanBattleLevelBuilder().Build(tables, 1)).Message);
         }
 
         [Test]
@@ -261,10 +262,11 @@ namespace MechStorm.Config.Tests
             var tables = Load();
             ((IList<GameConfig.Battle.Deployment>)tables.TbDeployment.DataList).RemoveAt(3);
             StringAssert.Contains("2v2", Assert.Throws<InvalidDataException>(
-                () => new LubanBattleScenarioBuilder().Build(tables, 1)).Message);
+                () => new LubanBattleLevelBuilder().Build(tables, 1)).Message);
         }
 
-        [TestCase(15, 4)]
+        [TestCase(20, 4)]
+        [TestCase(4, 20)]
         [TestCase(2, 3)]
         public void Build_RejectsOutsideOrOverlappingPosition(int x, int y)
         {
@@ -273,16 +275,16 @@ namespace MechStorm.Config.Tests
             foreach (int value in new[] { 9002, 1, 2, 2, 0, x, y, 9002, 9002 }) buffer.WriteInt(value);
             ((IList<GameConfig.Battle.Deployment>)tables.TbDeployment.DataList)[1] = new GameConfig.Battle.Deployment(buffer);
             StringAssert.Contains("位置越界或重复", Assert.Throws<InvalidDataException>(
-                () => new LubanBattleScenarioBuilder().Build(tables, 1)).Message);
+                () => new LubanBattleLevelBuilder().Build(tables, 1)).Message);
         }
 
         [Test]
-        public void Build_MissingPilotFailsWithoutPublishingPartialScenario()
+        public void Build_MissingPilotFailsWithoutPublishingPartialBattleLevel()
         {
             var tables = Load();
             ((IDictionary<int, GameConfig.Pilot.PilotDefinition>)tables.TbPilot.DataMap).Remove(9002);
-            BattleScenarioBuildResult result = null;
-            Assert.Throws<KeyNotFoundException>(() => result = new LubanBattleScenarioBuilder().Build(tables, 1));
+            BattleLevelBuildResult result = null;
+            Assert.Throws<KeyNotFoundException>(() => result = new LubanBattleLevelBuilder().Build(tables, 1));
             Assert.IsNull(result);
         }
 
@@ -290,7 +292,7 @@ namespace MechStorm.Config.Tests
         public void BattleActions_DoNotChangeConfigurationAndRebuildRestoresDamageAndActionPoints()
         {
             var tables = Load();
-            var builder = new LubanBattleScenarioBuilder();
+            var builder = new LubanBattleLevelBuilder();
             var battle = builder.Build(tables, 1);
             battle.BattleSession.TryMoveCurrentCombatUnit(new Vector2Int(5, 4));
             battle.BattleSession.EndCurrentUnitAction();

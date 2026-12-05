@@ -26,10 +26,14 @@ namespace MechStorm.Config.Tests
         {
             var names = new List<string>();
             var tables = ConfigSystem.CreateTables(name => { names.Add(name); return ReadFixture(name); });
-            var first = tables.TbScenario;
-            Assert.AreSame(first, tables.TbScenario);
-            CollectionAssert.AreEqual(new[] { "battle_tbscenario" }, names);
-            Assert.AreEqual(15, first.Get(1).BoardWidth);
+            var first = tables.TbBattleLevel;
+            Assert.AreSame(first, tables.TbBattleLevel);
+            CollectionAssert.AreEqual(new[] { "battle_tbbattlelevel", "battle_tbbattlemap" }, names);
+            var map = first.Get(1).MapId_Ref;
+            Assert.AreSame(tables.TbBattleMap.Get(1), map);
+            Assert.AreEqual("HangarFloor_01", map.PrefabAddress);
+            Assert.AreEqual(20, map.BoardWidth);
+            Assert.AreEqual(20, map.BoardHeight);
         }
 
         [Test]
@@ -52,8 +56,8 @@ namespace MechStorm.Config.Tests
                 Assert.IsTrue(names.Add(name), "重复读取：" + name);
                 return ReadFixture(name);
             });
-            Assert.AreEqual(4, new LubanBattleScenarioBuilder().Build(tables, 1).Units.Count);
-            Assert.AreEqual(14, names.Count);
+            Assert.AreEqual(4, new LubanBattleLevelBuilder().Build(tables, 1).Units.Count);
+            Assert.AreEqual(15, names.Count);
             Assert.AreEqual(11, tables.TbSkill.DataList.Count);
         }
 
@@ -63,8 +67,8 @@ namespace MechStorm.Config.Tests
         {
             int reads = 0;
             var tables = ConfigSystem.CreateTables(name => { reads++; return size.HasValue ? new byte[size.Value] : null; });
-            Assert.Throws<InvalidDataException>(() => _ = tables.TbScenario);
-            Assert.Throws<InvalidOperationException>(() => _ = tables.TbScenario);
+            Assert.Throws<InvalidDataException>(() => _ = tables.TbBattleLevel);
+            Assert.Throws<InvalidOperationException>(() => _ = tables.TbBattleLevel);
             Assert.AreEqual(1, reads);
         }
 
@@ -72,8 +76,8 @@ namespace MechStorm.Config.Tests
         public void Access_TruncatedDataFails()
         {
             var tables = ConfigSystem.CreateTables(name => new byte[] { 1 });
-            Assert.Throws<Luban.SerializationException>(() => _ = tables.TbScenario);
-            Assert.Throws<InvalidOperationException>(() => _ = tables.TbScenario);
+            Assert.Throws<Luban.SerializationException>(() => _ = tables.TbBattleLevel);
+            Assert.Throws<InvalidOperationException>(() => _ = tables.TbBattleLevel);
         }
 
         [Test]
@@ -85,17 +89,17 @@ namespace MechStorm.Config.Tests
                 Array.Resize(ref bytes, bytes.Length + 1);
                 return bytes;
             });
-            StringAssert.Contains("battle_tbscenario", Assert.Throws<InvalidDataException>(() => _ = tables.TbScenario).Message);
+            StringAssert.Contains("battle_tbbattlelevel", Assert.Throws<InvalidDataException>(() => _ = tables.TbBattleLevel).Message);
         }
 
         [Test]
         public void Access_ReferenceLoadFailureInvalidatesPreviouslyCachedTables()
         {
             var tables = ConfigSystem.CreateTables(name => name == "mech_tbmechclass" ? null : ReadFixture(name));
-            _ = tables.TbScenario;
+            _ = tables.TbBattleLevel;
             Assert.Throws<InvalidDataException>(() => _ = tables.TbMech);
             Assert.Throws<InvalidOperationException>(() => _ = tables.TbMech);
-            Assert.Throws<InvalidOperationException>(() => _ = tables.TbScenario);
+            Assert.Throws<InvalidOperationException>(() => _ = tables.TbBattleLevel);
         }
 
         [Test]
