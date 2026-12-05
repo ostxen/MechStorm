@@ -107,6 +107,10 @@
 - Luban 配置：`.claude/skills/tengine-dev/references/luban-config.md`
 - 命名规则 / 禁止模式：`.claude/skills/tengine-dev/references/naming-rules.md`
 
+## C# 注释
+
+类、成员变量（含私有字段）和方法使用简短的中文 XML 文档注释 `/// <summary>…</summary>`；具体逻辑在代码旁用 `//` 说明。详见 [工程协作与编码原则 §4.2](./ENGINEERING_COLLABORATION_GUIDELINES.md#42-注释与错误处理)。
+
 ## C# 参数排版
 
 - 方法、构造函数及调用参数默认尽量在同一行书写，不因参数数量机械换行。

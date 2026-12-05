@@ -120,6 +120,7 @@ namespace MechStorm.Presentation.Board
             return highlights;
         }
 
+        /// <summary>只标记等待选择行动的目标格，不附带攻击或移动范围。</summary>
         public IReadOnlyDictionary<Vector2Int, BattleCellHighlightType> BuildSelectedActionTarget(
             CombatUnit selectedTarget)
         {
@@ -134,6 +135,7 @@ namespace MechStorm.Presentation.Board
             };
         }
 
+        /// <summary>确认选中的是候选单位本身，而不仅是同一位置的单位。</summary>
         private static bool ContainsTarget(IReadOnlyList<CombatUnit> targets, CombatUnit selectedTarget)
         {
             foreach (var target in targets)

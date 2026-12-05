@@ -12,9 +12,9 @@ namespace MechStorm.Presentation.Board
     public sealed class BattleGridFocusIndicator : IDisposable
     {
         private const float HeightOffset = 0.03f;
-        private const float HalfExtentRatio = 0.43f;
-        private const float ArmLengthRatio = 0.22f;
-        private const float ThicknessRatio = 0.045f;
+        private const float HalfExtentRatio = 0.40f;
+        private const float ArmLengthRatio = 0.15f;
+        private const float ThicknessRatio = 0.032f;
 
         private static readonly int ColorPropertyId = Shader.PropertyToID("_Color");
         private static readonly int BaseColorPropertyId = Shader.PropertyToID("_BaseColor");
@@ -58,6 +58,7 @@ namespace MechStorm.Presentation.Board
             var meshFilter = _root.AddComponent<MeshFilter>();
             var meshRenderer = _root.AddComponent<MeshRenderer>();
             meshRenderer.sharedMaterial = material;
+            meshRenderer.sortingOrder = 2;
             meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
             meshRenderer.receiveShadows = false;
 

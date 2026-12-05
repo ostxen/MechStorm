@@ -450,14 +450,14 @@ namespace MechStorm.Presentation.Interaction
                 return;
             }
 
-            var highlights = _highlightMapper.Build(
-                _actionSelection.IsInputLocked
+            var moves = _actionSelection.IsInputLocked
                     ? Array.Empty<Vector2Int>()
-                    : _battleSession.GetCurrentCombatUnitReachablePositions(),
+                    : _battleSession.GetCurrentCombatUnitReachablePositions();
+            var highlights = _highlightMapper.Build(moves,
                 _battleSession.GetCurrentCombatUnitBasicAttackPositions(),
                 _battleSession.GetCurrentCombatUnitBasicAttackTargets(),
                 _actionSelection.SelectedTarget?.Unit);
-            _rangeHighlighter.Show(highlights);
+            _rangeHighlighter.Show(highlights, moves, selectedAction != null);
         }
 
         private void RefreshBoardFeedback()

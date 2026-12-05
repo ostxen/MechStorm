@@ -1,4 +1,5 @@
 using System;
+using MechStorm.Presentation.Board;
 using MechStorm.Presentation.Cameras;
 using UnityEngine;
 
@@ -16,11 +17,12 @@ namespace MechStorm.Runtime
         [SerializeField] private float _cellSize = 1f;
         [SerializeField] private Vector3 _boardOrigin = new Vector3(-5f, 0f, -5f);
         [SerializeField] private Color _boardColor = new Color(0.12f, 0.14f, 0.16f);
-        [SerializeField] private GameObject _rangeHighlightTemplate;
-        [SerializeField] private Color _gridCellColor = new Color(0.2f, 0.23f, 0.26f);
         [SerializeField] private Color _gridFocusColor = new Color(1f, 0.85f, 0.1f);
         [SerializeField] private LayerMask _battleInputLayerMask = Physics.DefaultRaycastLayers;
         [SerializeField] private BattleCameraSettings _cameraSettings = new();
+
+        [SerializeField] private BattleGridOverlayStyle _gridOverlayStyle;
+        public BattleGridOverlayStyle GridOverlayStyle => _gridOverlayStyle;
 
         public Transform Plane => _plane;
         public Camera BattleCamera => _camera;
@@ -28,14 +30,13 @@ namespace MechStorm.Runtime
         public float CellSize => _cellSize;
         public Vector3 BoardOrigin => _boardOrigin;
         public Color BoardColor => _boardColor;
-        public GameObject RangeHighlightTemplate => _rangeHighlightTemplate;
-        public Color GridCellColor => _gridCellColor;
         public Color GridFocusColor => _gridFocusColor;
         public int BattleInputLayerMask => _battleInputLayerMask.value;
         public BattleCameraSettings CameraSettings => _cameraSettings;
 
         public void Validate()
         {
+            if (!_gridOverlayStyle) throw new InvalidOperationException("BattleSceneBindings 缺少 BattleGridOverlayStyle 样式引用。");
             if (_plane == null || _camera == null || _unitParent == null)
             {
                 throw new InvalidOperationException(

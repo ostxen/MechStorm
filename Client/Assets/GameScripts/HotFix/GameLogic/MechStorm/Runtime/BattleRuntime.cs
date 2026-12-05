@@ -32,9 +32,7 @@ namespace MechStorm.Runtime
         private bool _disposed;
         private BattleRangeHighlighter _rangeHighlighter;
         private BattleGridFocusIndicator _gridFocusIndicator;
-        private GameObject _highlightTemplate;
-        private bool _ownsHighlightTemplate;
-        private bool _templateWasActive;
+        private Material _overlayMaterial;
         private BattleBoardInputReader _boardInputReader;
 
         public BattleScenarioBuildResult Scenario { get; private set; }
@@ -93,11 +91,11 @@ namespace MechStorm.Runtime
                 CameraController = new BattleCameraController(BattleCamera, Coordinates,
                     bindings.CameraSettings, new Rect(Coordinates.Origin.x, Coordinates.Origin.z,
                         Session.Grid.Width * Coordinates.CellSize, Session.Grid.Height * Coordinates.CellSize));
-                CreateHighlightTemplate(bindings.RangeHighlightTemplate);
+                _overlayMaterial = new Material(Shader.Find("Sprites/Default")) { name = "BattleOverlayMaterial" };
                 _rangeHighlighter = new BattleRangeHighlighter(Session.Grid.Width, Session.Grid.Height,
-                    bindings.CellSize, Coordinates, _highlightTemplate, bindings.GridCellColor);
-                _gridFocusIndicator = new BattleGridFocusIndicator(bindings.CellSize, Coordinates,
-                    _highlightTemplate.GetComponent<Renderer>().sharedMaterial, bindings.GridFocusColor);
+                    Coordinates, _overlayMaterial, bindings.GridOverlayStyle);
+                _gridFocusIndicator = new BattleGridFocusIndicator(Coordinates.CellSize, Coordinates,
+                    _overlayMaterial, bindings.GridFocusColor);
                 _boardInputReader = new BattleBoardInputReader(BattleCamera, _plane.GetComponent<Collider>(),
                     Coordinates, _combatUnitColliders, bindings.BattleInputLayerMask,
                     bindings.CameraSettings.DragThreshold, CameraController.Pan, IsPointerOverUI);
@@ -109,21 +107,6 @@ namespace MechStorm.Runtime
                 Dispose();
                 throw;
             }
-        }
-
-        private void CreateHighlightTemplate(GameObject template)
-        {
-            _highlightTemplate = template;
-            if (_highlightTemplate == null)
-            {
-                _highlightTemplate = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                _highlightTemplate.name = "RuntimeRangeHighlightTemplate";
-                _highlightTemplate.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-                _highlightTemplate.transform.localScale = Vector3.one * 0.9f;
-                _highlightTemplate.layer = Physics.IgnoreRaycastLayer;
-                _ownsHighlightTemplate = true;
-            }
-            _templateWasActive = _highlightTemplate.activeSelf;
         }
 
         private static bool IsPointerOverUI()
@@ -294,19 +277,8 @@ namespace MechStorm.Runtime
             _rangeHighlighter?.Dispose();
             _gridFocusIndicator = null;
             _rangeHighlighter = null;
-            if (_highlightTemplate != null)
-            {
-                if (_ownsHighlightTemplate)
-                {
-                    _highlightTemplate.SetActive(false);
-                    UnityEngine.Object.Destroy(_highlightTemplate);
-                }
-                else
-                {
-                    _highlightTemplate.SetActive(_templateWasActive);
-                }
-            }
-            _highlightTemplate = null;
+            if (_overlayMaterial) UnityEngine.Object.Destroy(_overlayMaterial);
+            _overlayMaterial = null;
             if (UnitRoot != null)
             {
                 // Destroy 延迟到帧末，先禁用整棵对象树，避免重建当帧残留 Collider 响应。
