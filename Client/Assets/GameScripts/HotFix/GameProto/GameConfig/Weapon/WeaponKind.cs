@@ -21,7 +21,7 @@ namespace GameConfig.Weapon
         /// </summary>
         Sword = 0,
         /// <summary>
-        /// 机枪
+        /// 机关枪
         /// </summary>
         MachineGun = 1,
         /// <summary>

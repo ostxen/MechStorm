@@ -14,7 +14,7 @@ using GridPosition = MechStorm.Battle.Foundation.Vector2Int;
 namespace MechStorm.Config
 {
     /// <summary>
-    /// 将配置投影到当前原型规则：躯干耐久代表整机、唯一武器确定伤害、每回合满AP。
+    /// 将配置投影到当前原型规则：躯干耐久代表整机、主手武器确定伤害、每回合满AP。
     /// 四部位独立结算、驾驶倍率和完整技能机制不属于此适配层。
     /// </summary>
     public sealed class LubanBattleLevelBuilder
@@ -34,6 +34,7 @@ namespace MechStorm.Config
             var teamA = new List<CombatUnit>();
             var teamB = new List<CombatUnit>();
             var abilities = new Dictionary<int, IReadOnlyList<AbilityDefinition>>();
+            var basicSkills = new Dictionary<int, SkillDefinition>();
             foreach (var deployment in deployments)
             {
                 var position = new GridPosition(deployment.X, deployment.Y);
@@ -58,10 +59,11 @@ namespace MechStorm.Config
                 var unit = new CombatUnitFactory().Create(deployment.UnitId,
                     new PilotData(pilot.Id, pilot.Name, pilot.MaxActionPoint), mech, position);
                 units.Add(unit);
+                basicSkills.Add(unit.UnitId, basicSkill);
                 (deployment.Faction == GameConfig.Battle.CombatFaction.TeamA ? teamA : teamB).Add(unit);
                 abilities.Add(unit.UnitId, BuildAbilities(tables, deployment.Id, pilot.Id, weapon));
             }
-            return new BattleLevelBuildResult(new BattleSession(map.BoardWidth, map.BoardHeight, teamA, teamB), units, abilities);
+            return new BattleLevelBuildResult(new BattleSession(map.BoardWidth, map.BoardHeight, teamA, teamB), units, abilities, basicSkills);
         }
 
         private static void ValidateParts(Tables tables, MechLoadout loadout)
@@ -77,11 +79,19 @@ namespace MechStorm.Config
             }
         }
 
+        /// <summary>校验每个手槽；普攻仍只使用右手武器，单持左手时使用左手。</summary>
         private static WeaponDefinition GetWeapon(Tables tables, MechLoadout loadout)
         {
             var mounts = tables.TbMechLoadoutWeapon.DataList.Where(w => w.LoadoutId == loadout.Id).ToList();
-            Require(mounts.Count == 1, $"装配{loadout.Id}当前仅支持恰好一把武器。");
-            var mount = mounts[0];
+            Require(mounts.Count > 0, $"装配{loadout.Id}缺少手持武器。");
+            Require(mounts.Select(m => m.WeaponMount).Distinct().Count() == mounts.Count, $"装配{loadout.Id}挂载位置重复。");
+            foreach (var mount in mounts) ValidateWeapon(tables, loadout, mount);
+            return (mounts.Find(m => m.WeaponMount == WeaponMount.RightHand) ?? mounts[0]).WeaponId_Ref;
+        }
+
+        /// <summary>检查单个手持武器的机型许可与原型规则。</summary>
+        private static void ValidateWeapon(Tables tables, MechLoadout loadout, MechLoadoutWeapon mount)
+        {
             var weapon = tables.TbWeapon.Get(mount.WeaponId);
             var allowedMounts = tables.TbMechClass.Get(loadout.ClassId).WeaponMounts;
             Require(allowedMounts.Distinct().Count() == allowedMounts.Count && allowedMounts.Contains(mount.WeaponMount) &&
@@ -91,7 +101,6 @@ namespace MechStorm.Config
             Require(weapon.HitCount == 1 && weapon.AmmoCapacity == -1 && weapon.Accuracy == 0 && weapon.Critical == 0 && weapon.Weight == 0,
                 $"武器{weapon.Id}需要未实现的连击/弹药/命中/暴击/重量规则。");
             ValidateRange(weapon.Range, $"武器{weapon.Id}");
-            return weapon;
         }
 
         private static IReadOnlyList<AbilityDefinition> BuildAbilities(Tables tables, int deploymentId, int pilotId, WeaponDefinition weapon)
@@ -134,7 +143,7 @@ namespace MechStorm.Config
                 // 武器技能仍走目标优先；角色指令行动优先，使用配置自身的射程。
                 Require(skill.Category == SkillCategory.Command || (range.Shape == weapon.Range.Shape &&
                     range.MinRange == weapon.Range.MinRange && range.MaxRange == weapon.Range.MaxRange),
-                    context + "当前武器技能与唯一武器射程必须一致。");
+                    context + "当前武器技能与主手武器射程必须一致。");
             }
             ValidateRange(range, context);
             Require(definition.Effects.Count == 1 && definition.Effects[0] is AttackEffect, context + "仅支持单个攻击效果。");

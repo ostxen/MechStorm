@@ -7,6 +7,12 @@
     <var name="PotentialPoint" value="3" />
     <var name="BasicAttack" value="4" />
   </enum>
+  <enum name="HitReactionType" comment="由目标表现解析的命中反应，不影响伤害与位移">
+    <var name="None" value="0" comment="无命中反应" />
+    <var name="Slash" value="1" comment="斩击受击" />
+    <var name="Bullet" value="2" comment="弹击受击" />
+    <var name="HeavyImpact" value="3" comment="重冲击受击" />
+  </enum>
   <enum name="ResourceKind" comment="战斗资源类型">
     <var name="ActionPoint" value="0" />
     <var name="PotentialPoint" value="1" />
@@ -126,6 +132,8 @@
     <var name="description" type="string!" comment="技能说明" />
     <var name="icon" type="string" comment="图标资源标识，可空" />
     <var name="category" type="SkillCategory" comment="展示分类" />
+    <var name="attackAnimationKey" type="string" comment="攻击者的动作库键，非攻击技能可空" />
+    <var name="hitReactionType" type="HitReactionType" comment="目标命中反应类型" />
     <var name="definition" type="Definition" comment="发动、消耗、限制、即时内容和持续修正的组合定义" />
   </bean>
   <table name="TbSkill" value="SkillDefinition" input="Skill/Skill.xlsx" mode="map" index="id" />

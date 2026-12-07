@@ -223,15 +223,18 @@ namespace GameLogic
             var tables = ConfigSystem.Instance.Tables;
             const int levelId = 1;
             var level = new LubanBattleLevelBuilder().Build(tables, levelId);
-            var address = tables.TbBattleLevel.Get(levelId).MapId_Ref.PrefabAddress;
+            var mapConfig = tables.TbBattleLevel.Get(levelId).MapId_Ref;
+            var address = mapConfig.PrefabAddress;
             var map = await GameModule.Resource.LoadGameObjectAsync(address, bindings.MapRoot, cancellationToken);
             BattleRuntime runtime = null;
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!map || !map.TryGetComponent<BattleMapView>(out var view))
-                    throw new GameFrameworkException($"地图 {address} 未加载或缺少 BattleMapView。");
-                runtime = new BattleRuntime(level, view.BoardCollider, bindings.BattleCamera, bindings.UnitParent, view.CellSize);
+                if (!map || !map.TryGetComponent<BoxCollider>(out var boardCollider))
+                    throw new GameFrameworkException($"地图 {address} 未加载或根节点缺少 BoxCollider。");
+                runtime = new BattleRuntime(level, boardCollider, bindings.BattleCamera, bindings.UnitParent, mapConfig.CellSize);
+                await runtime.LoadUnitViewsAsync(unit => tables.TbMechLoadout.Get(unit.Mech.Id).BodyPartId_Ref.MechId_Ref.PrefabAddress, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
                 runtime.InitializePresentation(bindings);
                 _runtime = runtime;
                 _mapInstance = map;

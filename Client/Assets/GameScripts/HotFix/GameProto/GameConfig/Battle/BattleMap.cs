@@ -23,6 +23,7 @@ public sealed partial class BattleMap : Luban.BeanBase
         PrefabAddress = _buf.ReadString();
         BoardWidth = _buf.ReadInt();
         BoardHeight = _buf.ReadInt();
+        CellSize = _buf.ReadFloat();
     }
 
     public static BattleMap DeserializeBattleMap(ByteBuf _buf)
@@ -46,6 +47,10 @@ public sealed partial class BattleMap : Luban.BeanBase
     /// 棋盘高度
     /// </summary>
     public readonly int BoardHeight;
+    /// <summary>
+    /// 单格边长（Unity 世界单位）
+    /// </summary>
+    public readonly float CellSize;
    
     public const int __ID__ = -598211634;
     public override int GetTypeId() => __ID__;
@@ -61,6 +66,7 @@ public sealed partial class BattleMap : Luban.BeanBase
         + "prefabAddress:" + PrefabAddress + ","
         + "boardWidth:" + BoardWidth + ","
         + "boardHeight:" + BoardHeight + ","
+        + "cellSize:" + CellSize + ","
         + "}";
     }
 }

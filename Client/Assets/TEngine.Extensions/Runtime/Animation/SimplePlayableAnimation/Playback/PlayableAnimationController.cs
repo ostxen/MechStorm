@@ -320,6 +320,13 @@ namespace TEngine.Extensions.SimpleAnimation
             }
         }
 
+        /// <summary>在已绑定的库之外，将一个共享 Clip 加到指定层，不清空现有状态。</summary>
+        public void AddClip(string key, AnimationClip clip, int layer, WrapMode mode)
+        {
+            EnsureInitialized();
+            AddAnimation(new AnimationClipLease(key, clip), layer, mode);
+        }
+
         public async UniTask BindCatalogAsync(
             AnimationClipCatalog catalog,
             IAnimationClipProvider provider,

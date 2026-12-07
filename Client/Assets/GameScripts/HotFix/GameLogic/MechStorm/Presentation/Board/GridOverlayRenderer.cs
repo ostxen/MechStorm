@@ -70,6 +70,7 @@ namespace MechStorm.Presentation.Board
             _mesh.SetVertices(_vertices);
             _mesh.SetColors(_colors);
             _mesh.SetTriangles(_indices, 0);
+
             _root.SetActive(_indices.Count != 0);
         }
 

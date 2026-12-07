@@ -27,6 +27,7 @@ namespace MechStorm.Config.Tests
         {
             var tables = Load();
             var result = new LubanBattleLevelBuilder().Build(tables, 1);
+            Assert.AreEqual(5f, tables.TbBattleLevel.Get(1).MapId_Ref.CellSize);
             Assert.AreEqual(20, result.BattleSession.Grid.Width);
             Assert.AreEqual(20, result.BattleSession.Grid.Height);
             CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, result.Units.Select(u => u.UnitId));
@@ -37,6 +38,10 @@ namespace MechStorm.Config.Tests
             Assert.AreEqual(new Vector2Int(2, 3), result.Units[0].Position);
             foreach (var unit in result.Units)
             {
+                var mounts = tables.TbMechLoadoutWeapon.DataList.Where(m => m.LoadoutId == unit.Mech.Id).ToList();
+                CollectionAssert.AreEquivalent(new[] { GameConfig.Mech.WeaponMount.LeftHand, GameConfig.Mech.WeaponMount.RightHand }, mounts.Select(m => m.WeaponMount));
+                Assert.IsTrue(mounts.All(m => m.WeaponId_Ref.Kind == GameConfig.Weapon.WeaponKind.Sword));
+                Assert.AreSame(tables.TbSkill.Get(2001), result.BasicSkillsByUnitId[unit.UnitId]);
                 var skill = result.GetAbilitiesForUnit(unit.UnitId).Single(s => s.AbilityId == 9001);
                 Assert.AreEqual(9001, skill.AbilityId);
                 Assert.AreEqual("强击", skill.Name);
@@ -48,6 +53,16 @@ namespace MechStorm.Config.Tests
             Assert.IsTrue(result.Units.Skip(1).All(u => result.GetAbilitiesForUnit(u.UnitId).Count == 1));
             Assert.IsEmpty(result.BattleSession.ActionLogs);
             Assert.IsEmpty(result.GetAbilitiesForUnit(999));
+        }
+
+        [TestCase(GameConfig.Weapon.WeaponKind.Sword, "DualSword.Attack01", GameConfig.Skill.HitReactionType.Slash)]
+        [TestCase(GameConfig.Weapon.WeaponKind.MachineGun, "MachineGun.Fire", GameConfig.Skill.HitReactionType.Bullet)]
+        [TestCase(GameConfig.Weapon.WeaponKind.SniperRifle, "Sniper.Fire", GameConfig.Skill.HitReactionType.HeavyImpact)]
+        public void WeaponAttack_ResolvesConfiguredAnimationAndImpact(GameConfig.Weapon.WeaponKind kind, string key, GameConfig.Skill.HitReactionType reaction)
+        {
+            var skill = Load().TbWeaponDefaultSkill.Get(kind).SkillId_Ref;
+            Assert.AreEqual(key, skill.AttackAnimationKey);
+            Assert.AreEqual(reaction, skill.HitReactionType);
         }
 
         [Test]
@@ -220,11 +235,11 @@ namespace MechStorm.Config.Tests
         }
 
         [Test]
-        public void Build_RejectsMultipleWeapons()
+        public void Build_RejectsDuplicateMount()
         {
             var tables = Load();
             ((IList<GameConfig.Mech.MechLoadoutWeapon>)tables.TbMechLoadoutWeapon.DataList).Add(tables.TbMechLoadoutWeapon.DataList[0]);
-            StringAssert.Contains("一把武器", Assert.Throws<InvalidDataException>(
+            StringAssert.Contains("挂载位置重复", Assert.Throws<InvalidDataException>(
                 () => new LubanBattleLevelBuilder().Build(tables, 1)).Message);
         }
 

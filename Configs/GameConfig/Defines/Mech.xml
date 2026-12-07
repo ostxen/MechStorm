@@ -23,6 +23,7 @@
     <var name="id" type="int#range=[1,)" comment="型号ID" />
     <var name="name" type="string!" comment="型号名称" />
     <var name="classId" type="int#ref=Mech.TbMechClass" comment="基础机型ID" />
+    <var name="prefabAddress" type="string!" comment="机兵模型的 YooAsset 地址，不含扩展名" />
   </bean>
   <bean name="MechPart" comment="机兵部件基础定义">
     <var name="id" type="int#range=[1,)" comment="部件配置ID" />

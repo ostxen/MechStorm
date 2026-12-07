@@ -24,6 +24,8 @@ public sealed partial class SkillDefinition : Luban.BeanBase
         Description = _buf.ReadString();
         Icon = _buf.ReadString();
         Category = (Skill.SkillCategory)_buf.ReadInt();
+        AttackAnimationKey = _buf.ReadString();
+        HitReactionType = (Skill.HitReactionType)_buf.ReadInt();
         Definition = global::GameConfig.Skill.Definition.DeserializeDefinition(_buf);
     }
 
@@ -53,6 +55,14 @@ public sealed partial class SkillDefinition : Luban.BeanBase
     /// </summary>
     public readonly Skill.SkillCategory Category;
     /// <summary>
+    /// 攻击者的动作库键，非攻击技能可空
+    /// </summary>
+    public readonly string AttackAnimationKey;
+    /// <summary>
+    /// 目标命中反应类型
+    /// </summary>
+    public readonly Skill.HitReactionType HitReactionType;
+    /// <summary>
     /// 发动、消耗、限制、即时内容和持续修正的组合定义
     /// </summary>
     public readonly Skill.Definition Definition;
@@ -73,6 +83,8 @@ public sealed partial class SkillDefinition : Luban.BeanBase
         + "description:" + Description + ","
         + "icon:" + Icon + ","
         + "category:" + Category + ","
+        + "attackAnimationKey:" + AttackAnimationKey + ","
+        + "hitReactionType:" + HitReactionType + ","
         + "definition:" + Definition + ","
         + "}";
     }

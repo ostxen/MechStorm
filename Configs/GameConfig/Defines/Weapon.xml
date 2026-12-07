@@ -12,7 +12,7 @@
   </enum>
   <enum name="WeaponKind" comment="武器细分类">
     <var name="Sword" value="0" comment="刀剑" />
-    <var name="MachineGun" value="1" comment="机枪" />
+    <var name="MachineGun" value="1" comment="机关枪" />
     <var name="SniperRifle" value="2" comment="狙击步枪" />
     <var name="Gauntlet" value="3" comment="拳套" />
     <var name="PileBunker" value="4" comment="打桩机" />
@@ -68,6 +68,7 @@
     <var name="range" type="WeaponRange" comment="武器目标选取射程" />
     <var name="ammoCapacity" type="int#range=[-1,)" comment="基础弹药容量，-1为无限，其余须为正整数" />
     <var name="hitCount" type="int#range=[1,)" comment="一次武器攻击的基础连击数" />
+    <var name="prefabAddress" type="string!" comment="武器模型的 YooAsset 地址，不含扩展名" />
   </bean>
   <table name="TbWeapon" value="WeaponDefinition" input="Weapon/Weapon.xlsx" mode="map" index="id" />
 </module>

@@ -36,6 +36,7 @@ public sealed partial class WeaponDefinition : Luban.BeanBase
         Range = global::GameConfig.Weapon.WeaponRange.DeserializeWeaponRange(_buf);
         AmmoCapacity = _buf.ReadInt();
         HitCount = _buf.ReadInt();
+        PrefabAddress = _buf.ReadString();
     }
 
     public static WeaponDefinition DeserializeWeaponDefinition(ByteBuf _buf)
@@ -112,6 +113,10 @@ public sealed partial class WeaponDefinition : Luban.BeanBase
     /// 一次武器攻击的基础连击数
     /// </summary>
     public readonly int HitCount;
+    /// <summary>
+    /// 武器模型的 YooAsset 地址，不含扩展名
+    /// </summary>
+    public readonly string PrefabAddress;
    
     public const int __ID__ = 496769569;
     public override int GetTypeId() => __ID__;
@@ -144,6 +149,7 @@ public sealed partial class WeaponDefinition : Luban.BeanBase
         + "range:" + Range + ","
         + "ammoCapacity:" + AmmoCapacity + ","
         + "hitCount:" + HitCount + ","
+        + "prefabAddress:" + PrefabAddress + ","
         + "}";
     }
 }

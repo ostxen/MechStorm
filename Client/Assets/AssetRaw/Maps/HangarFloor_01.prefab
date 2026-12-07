@@ -10,7 +10,6 @@ GameObject:
   m_Component:
   - component: {fileID: 8566830971092716086}
   - component: {fileID: 4795342546324356802}
-  - component: {fileID: 5885915625007017193}
   m_Layer: 0
   m_Name: HangarFloor_01
   m_TagString: Untagged
@@ -454,19 +453,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 100, y: 0.2, z: 100}
   m_Center: {x: 0, y: -0.1, z: 0}
---- !u!114 &5885915625007017193
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 9089448756422386535}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ae3e13ddee624974abb5ae6680c1c174, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  _cellSize: 5
 --- !u!1001 &16587157835216406
 PrefabInstance:
   m_ObjectHideFlags: 0

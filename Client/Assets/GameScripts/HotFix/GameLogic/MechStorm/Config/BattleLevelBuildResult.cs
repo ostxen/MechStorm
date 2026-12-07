@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using GameConfig.Skill;
 using MechStorm.Battle;
 using MechStorm.Battle.Data;
 using MechStorm.Battle.Units;
@@ -20,6 +21,8 @@ namespace MechStorm.Config
         private readonly ReadOnlyDictionary<int, IReadOnlyList<AbilityDefinition>> _abilitiesByUnitId;
 
         public BattleSession BattleSession { get; }
+        /// <summary>每台机兵由当前武器提供的普攻技能。</summary>
+        public IReadOnlyDictionary<int, SkillDefinition> BasicSkillsByUnitId { get; }
         public IReadOnlyList<CombatUnit> Units => _units;
         public IReadOnlyDictionary<int, IReadOnlyList<AbilityDefinition>> AbilitiesByUnitId =>
             _abilitiesByUnitId;
@@ -27,7 +30,7 @@ namespace MechStorm.Config
         internal BattleLevelBuildResult(
             BattleSession battleSession,
             IEnumerable<CombatUnit> units,
-            IDictionary<int, IReadOnlyList<AbilityDefinition>> abilitiesByUnitId)
+            IDictionary<int, IReadOnlyList<AbilityDefinition>> abilitiesByUnitId, IDictionary<int, SkillDefinition> basicSkills)
         {
             BattleSession = battleSession ?? throw new ArgumentNullException(nameof(battleSession));
             if (units == null)
@@ -41,6 +44,7 @@ namespace MechStorm.Config
             }
 
             _units = units.ToList().AsReadOnly();
+            BasicSkillsByUnitId = new ReadOnlyDictionary<int, SkillDefinition>(basicSkills);
             _abilitiesByUnitId =
                 new ReadOnlyDictionary<int, IReadOnlyList<AbilityDefinition>>(
                     new Dictionary<int, IReadOnlyList<AbilityDefinition>>(abilitiesByUnitId));

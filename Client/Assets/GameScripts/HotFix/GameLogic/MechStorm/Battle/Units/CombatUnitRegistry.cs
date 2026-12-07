@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace MechStorm.Battle.Units
 {
@@ -200,15 +201,7 @@ namespace MechStorm.Battle.Units
 
         private static bool ContainsUnit(IReadOnlyList<CombatUnit> units, CombatUnit targetUnit)
         {
-            for (var i = 0; i < units.Count; i++)
-            {
-                if (ReferenceEquals(units[i], targetUnit))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return units.Any(t => ReferenceEquals(t, targetUnit));
         }
     }
 }

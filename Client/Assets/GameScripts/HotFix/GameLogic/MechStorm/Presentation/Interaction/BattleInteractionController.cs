@@ -41,6 +41,9 @@ namespace MechStorm.Presentation.Interaction
 
         public BattleActionResult LastActionResult { get; private set; }
 
+        /// <summary>通知表现层播放已成功结算的攻击或技能。</summary>
+        public event Action<BattleActionResult> AttackConfirmed;
+
         public BattleActionSelectionState ActionSelectionState => _actionSelection.State;
 
         public BattleActionSelection SelectedAction => _actionSelection.SelectedAction;
@@ -242,6 +245,7 @@ namespace MechStorm.Presentation.Interaction
             }
 
             ClearSelection();
+            AttackConfirmed?.Invoke(LastActionResult);
             return LastActionResult;
         }
 
@@ -356,7 +360,7 @@ namespace MechStorm.Presentation.Interaction
                 return BattleInputAction.ActionRejected;
             }
 
-            currentUnitVisual.RefreshPosition(moveResult.PositionAfter.Value);
+            currentUnitVisual.MoveTo(moveResult.PositionAfter.Value, true);
             RefreshSelection();
             return BattleInputAction.CurrentUnitMoved;
         }
@@ -419,7 +423,7 @@ namespace MechStorm.Presentation.Interaction
                     "Battle action actor does not have a presentation visual.");
             }
 
-            actorVisual.RefreshPosition(result.PositionAfter.Value);
+            actorVisual.MoveTo(result.PositionAfter.Value, false);
         }
 
         /// <summary>

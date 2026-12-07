@@ -23,6 +23,7 @@ public sealed partial class MechDefinition : Luban.BeanBase
         Name = _buf.ReadString();
         ClassId = _buf.ReadInt();
         ClassId_Ref = null;
+        PrefabAddress = _buf.ReadString();
     }
 
     public static MechDefinition DeserializeMechDefinition(ByteBuf _buf)
@@ -43,6 +44,10 @@ public sealed partial class MechDefinition : Luban.BeanBase
     /// </summary>
     public readonly int ClassId;
     public Mech.MechClass ClassId_Ref;
+    /// <summary>
+    /// 机兵模型的 YooAsset 地址，不含扩展名
+    /// </summary>
+    public readonly string PrefabAddress;
    
     public const int __ID__ = 512461633;
     public override int GetTypeId() => __ID__;
@@ -58,6 +63,7 @@ public sealed partial class MechDefinition : Luban.BeanBase
         + "id:" + Id + ","
         + "name:" + Name + ","
         + "classId:" + ClassId + ","
+        + "prefabAddress:" + PrefabAddress + ","
         + "}";
     }
 }

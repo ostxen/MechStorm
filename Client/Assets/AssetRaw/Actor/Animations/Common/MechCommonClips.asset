@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 752aecd6026894c429664716ffcac7be, type: 3}
+  m_Name: MechCommonClips
+  m_EditorClassIdentifier: 
+  _entries:
+  - _animationKey: Common.Idle
+    _clip: {fileID: 7400000, guid: daec39a8fa6b41e4db7f8ebd79378e96, type: 2}
+    _wrapMode: 2
+    _layer: 0
+  - _animationKey: Common.Walk
+    _clip: {fileID: 7400000, guid: 6616826fb1fba85499eba72f29092271, type: 2}
+    _wrapMode: 2
+    _layer: 0
+  - _animationKey: Common.Run
+    _clip: {fileID: 7400000, guid: e4e95f04625803846b2d4a6f61d73d15, type: 2}
+    _wrapMode: 2
+    _layer: 0
+  - _animationKey: Common.Hit
+    _clip: {fileID: 7400000, guid: fe3ae84bede054e4682affa7c925c591, type: 2}
+    _wrapMode: 1
+    _layer: 0
+  - _animationKey: Common.Death
+    _clip: {fileID: 7400000, guid: 0c5bc8e037076e14b9b2433517a670b4, type: 2}
+    _wrapMode: 1
+    _layer: 0

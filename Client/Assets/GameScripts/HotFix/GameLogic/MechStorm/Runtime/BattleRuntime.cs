@@ -1,5 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using GameLogic;
+using GameConfig.Skill;
+using MechStorm.Battle.Actions;
+using TEngine.Extensions.SimpleAnimation;
 using MechStorm.Battle.Units;
 using MechStorm.Battle;
 using MechStorm.Config;
@@ -20,10 +27,22 @@ namespace MechStorm.Runtime
     /// </summary>
     public sealed class BattleRuntime : IDisposable
     {
+        /// <summary>机兵以一倍缩放显示时，每格对应的 Unity 世界单位数。</summary>
+        private const float ArtReferenceCellSize = 5f;
+
         private readonly BoxCollider _boardCollider;
         private readonly Dictionary<CombatUnit, CombatUnitVisual> _combatUnitVisuals = new();
         private readonly Dictionary<Collider, CombatUnit> _combatUnitColliders = new();
         private readonly Dictionary<CombatUnit, Transform> _healthBarAnchors = new();
+        private AnimationClipLibrary _commonClips;
+        /// <summary>本场所有机兵共享的上半身遮罩。</summary>
+        private AvatarMask _upperBody;
+        /// <summary>机兵与其独立动画播放状态。</summary>
+        private readonly Dictionary<CombatUnit, MechAnimationDriver> _animations = new();
+        /// <summary>本场已加载的攻击动作键与所属库。</summary>
+        private readonly Dictionary<string, AnimationClipLibrary> _attackClips = new();
+        /// <summary>按地址持有本场武器动作库，每个资源只释放一次。</summary>
+        private readonly Dictionary<string, AnimationClipLibrary> _weaponLibraries = new();
         private bool _disposed;
         private BattleRangeHighlighter _rangeHighlighter;
         private BattleGridFocusIndicator _gridFocusIndicator;
@@ -55,16 +74,6 @@ namespace MechStorm.Runtime
             BattleCamera = battleCamera;
             UnitRoot = new GameObject("BattleCombatUnits").transform;
             UnitRoot.SetParent(unitParent, true);
-            try
-            {
-                CreateUnitViews(level.Units, cellSize);
-                UnitStatusPresenter = new BattleUnitStatusPresenter(_healthBarAnchors, BattleCamera);
-            }
-            catch
-            {
-                Dispose();
-                throw;
-            }
         }
 
         public void InitializePresentation(BattleSceneBindings bindings)
@@ -95,6 +104,7 @@ namespace MechStorm.Runtime
                     bindings.CameraSettings.DragThreshold, CameraController.Pan, IsPointerOverUI);
                 InteractionController = new BattleInteractionController(Session, _combatUnitVisuals,
                     _boardInputReader, _rangeHighlighter, _gridFocusIndicator, Level.AbilitiesByUnitId);
+                InteractionController.AttackConfirmed += PlayAttackResult;
             }
             catch
             {
@@ -125,6 +135,7 @@ namespace MechStorm.Runtime
 
         public void Tick(bool acceptInput)
         {
+            foreach (var animation in _animations.Values) animation.TickAnimation(Time.deltaTime);
             if (!acceptInput) CancelPointerGesture();
             if (acceptInput && InteractionController.Tick(out _) != BattleInputAction.None)
             {
@@ -173,34 +184,98 @@ namespace MechStorm.Runtime
             CameraController.Move(direction, unscaledDeltaTime);
         }
 
-        private void CreateUnitViews(IReadOnlyList<CombatUnit> combatUnits, float cellSize)
+        public async UniTask LoadUnitViewsAsync(Func<CombatUnit, string> modelAddress, CancellationToken cancellationToken)
         {
-            foreach (var combatUnit in combatUnits)
+            _commonClips = await GameModule.Resource.LoadAssetAsync<AnimationClipLibrary>("MechCommonClips", cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_commonClips) throw new InvalidOperationException("无法加载公共机兵动画库 MechCommonClips。");
+            var gripAsset = await GameModule.Resource.LoadAssetAsync<TextAsset>("MechGripPoses", cancellationToken);
+            MechGripPoses grips;
+            try
             {
-                var unitObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                unitObject.name = $"BattleUnit_{combatUnit.UnitId}_{combatUnit.Pilot.Name}";
-                unitObject.transform.SetParent(UnitRoot, false);
-                unitObject.transform.localScale = new Vector3(cellSize * 0.6f, cellSize, cellSize * 0.6f);
-
-                var unitVisual = new CombatUnitVisual(unitObject.transform, Coordinates, unitObject.transform.localScale.y * 0.5f);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!gripAsset) throw new InvalidOperationException("无法加载机兵握姿配置 MechGripPoses。");
+                grips = JsonUtility.FromJson<MechGripPoses>(gripAsset.text);
+            }
+            finally
+            {
+                if (gripAsset) GameModule.Resource.UnloadAsset(gripAsset);
+            }
+            var cellSize = Coordinates.CellSize;
+            _upperBody = new AvatarMask();
+            for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
+            {
+                var part = (AvatarMaskBodyPart)i;
+                _upperBody.SetHumanoidBodyPartActive(part, part == AvatarMaskBodyPart.Body || part == AvatarMaskBodyPart.Head ||
+                    part == AvatarMaskBodyPart.LeftArm || part == AvatarMaskBodyPart.RightArm ||
+                    part == AvatarMaskBodyPart.LeftFingers || part == AvatarMaskBodyPart.RightFingers);
+            }
+            foreach (var combatUnit in Level.Units)
+            {
+                var basicSkill = Level.BasicSkillsByUnitId[combatUnit.UnitId];
+                await LoadAttackLibraryAsync(basicSkill, cancellationToken);
+                foreach (var ability in Level.GetAbilitiesForUnit(combatUnit.UnitId))
+                    await LoadAttackLibraryAsync(ConfigSystem.Instance.Tables.TbSkill.Get(ability.AbilityId), cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                string address = modelAddress(combatUnit);
+                var attackKey = basicSkill.AttackAnimationKey;
+                var stanceKey = attackKey.Substring(0, attackKey.IndexOf('.')) + ".Idle";
+                var mounts = ConfigSystem.Instance.Tables.TbMechLoadoutWeapon.DataList.Where(m => m.LoadoutId == combatUnit.Mech.Id);
+                var unitObject = await MechModelAssembler.AssembleAsync(address, UnitRoot, mounts, grips, stanceKey, cancellationToken);
+                unitObject.name = $"BattleUnit_{combatUnit.UnitId}_{address}";
+                unitObject.transform.localScale = Vector3.one * (cellSize / ArtReferenceCellSize);
+                var unitVisual = new CombatUnitVisual(unitObject.transform, Coordinates, 0f);
                 unitVisual.RefreshPosition(combatUnit.Position);
                 _combatUnitVisuals.Add(combatUnit, unitVisual);
 
-                if (!unitObject.TryGetComponent<Collider>(out var unitCollider))
-                {
-                    throw new InvalidOperationException($"Combat unit {combatUnit.UnitId} requires a collider.");
-                }
-
+                foreach (var collider in unitObject.GetComponentsInChildren<Collider>(true)) collider.enabled = false;
+                var unitCollider = unitObject.AddComponent<BoxCollider>();
+                unitCollider.center = new Vector3(0, 2.75f, 0);
+                unitCollider.size = new Vector3(3.5f, 5.5f, 3.5f);
                 _combatUnitColliders.Add(unitCollider, combatUnit);
                 _healthBarAnchors.Add(combatUnit, CreateHealthBarAnchor(unitObject.transform));
+                var player = unitObject.GetComponent<PlayableAnimationController>() ?? unitObject.AddComponent<PlayableAnimationController>();
+                var animation = new MechAnimationDriver(player, _commonClips, stanceKey, _attackClips[attackKey], _upperBody, cellSize);
+                _animations.Add(combatUnit, animation);
+                unitVisual.PositionRequested += animation.MoveTo;
             }
+            UnitStatusPresenter = new BattleUnitStatusPresenter(_healthBarAnchors, BattleCamera);
+        }
+
+        /// <summary>按“动作族.动作”约定加载本场用到的库，并验证动作键。</summary>
+        private async UniTask LoadAttackLibraryAsync(SkillDefinition skill, CancellationToken token)
+        {
+            string key = skill.AttackAnimationKey;
+            if (_attackClips.ContainsKey(key)) return;
+            int dot = key.IndexOf('.');
+            if (dot <= 0) throw new InvalidOperationException($"技能 {skill.Id} 的攻击动作键无效：{key}");
+            string address = $"Mech{key.Substring(0, dot)}Clips";
+            if (!_weaponLibraries.TryGetValue(address, out var library))
+            {
+                library = await GameModule.Resource.LoadAssetAsync<AnimationClipLibrary>(address, token);
+                if (library) _weaponLibraries.Add(address, library);
+                token.ThrowIfCancellationRequested();
+            }
+            if (!library || !library.TryGet(key, out var entry) || !entry.Clip)
+                throw new InvalidOperationException($"技能 {skill.Id} 的动作 {key} 不在 {address} 中。");
+            _attackClips.Add(key, library);
+        }
+
+        /// <summary>攻击者使用技能动作，目标按实际结算播放受击或死亡。</summary>
+        private void PlayAttackResult(BattleActionResult result)
+        {
+            var skill = result.AbilityId.HasValue ? ConfigSystem.Instance.Tables.TbSkill.Get(result.AbilityId.Value)
+                : Level.BasicSkillsByUnitId[result.ActorUnit.UnitId];
+            _animations[result.ActorUnit].PlayAttack(_attackClips[skill.AttackAnimationKey], skill.AttackAnimationKey);
+            if (result.DurabilityAfter < result.DurabilityBefore)
+                _animations[result.TargetUnit].PlayImpact(result.DurabilityAfter == 0);
         }
 
         private static Transform CreateHealthBarAnchor(Transform unitTransform)
         {
             var anchorObject = new GameObject("HealthBarAnchor");
             anchorObject.transform.SetParent(unitTransform, false);
-            anchorObject.transform.localPosition = Vector3.up * 0.8f;
+            anchorObject.transform.localPosition = Vector3.up * 6f;
             anchorObject.transform.localScale = Vector3.one;
             return anchorObject.transform;
         }
@@ -214,6 +289,7 @@ namespace MechStorm.Runtime
 
             _disposed = true;
             // 交互状态随本场对象一并丢弃，释放时不再重画可能已经卸载的棋盘。
+            if (InteractionController != null) InteractionController.AttackConfirmed -= PlayAttackResult;
             InteractionController = null;
             _boardInputReader = null;
             CameraController?.Dispose();
@@ -232,6 +308,13 @@ namespace MechStorm.Runtime
             }
 
             UnitRoot = null;
+            if (_upperBody) UnityEngine.Object.Destroy(_upperBody);
+            if (_commonClips) GameModule.Resource.UnloadAsset(_commonClips);
+            foreach (var library in _weaponLibraries.Values) GameModule.Resource.UnloadAsset(library);
+            _weaponLibraries.Clear();
+            _attackClips.Clear();
+            _animations.Clear();
+            _commonClips = null;
             BattleCamera = null;
             Coordinates = null;
             Level = null;

@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 752aecd6026894c429664716ffcac7be, type: 3}
+  m_Name: MechMachineGunClips
+  m_EditorClassIdentifier: 
+  _entries:
+  - _animationKey: MachineGun.Idle
+    _clip: {fileID: 7400000, guid: b724104cc4848424ab807f1709cfd85a, type: 2}
+    _wrapMode: 2
+    _layer: 0
+  - _animationKey: MachineGun.Walk
+    _clip: {fileID: 7400000, guid: 4e91170a57e529543be7ade92082387e, type: 2}
+    _wrapMode: 2
+    _layer: 0
+  - _animationKey: MachineGun.Fire
+    _clip: {fileID: 7400000, guid: a504c2920cd7c4f4f9e460202b2d9a31, type: 2}
+    _wrapMode: 2
+    _layer: 0
+  - _animationKey: MachineGun.Reload
+    _clip: {fileID: 7400000, guid: c424a0724e9ed104fb45b75030c773e9, type: 2}
+    _wrapMode: 1
+    _layer: 0
