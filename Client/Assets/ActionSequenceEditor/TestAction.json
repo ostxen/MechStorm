@@ -1,0 +1,53 @@
+{
+  "document": {
+    "$type": "ActionSequenceEditor.Model.BasicSequence, ActionSequenceEditor.Runtime",
+    "length": 166.19999694824219,
+    "rangeMax": 5,
+    "rangeMin": 0,
+    "rootContainers": [
+      {
+        "$type": "ActionSequenceEditor.Model.EventTrack, ActionSequenceEditor.Runtime",
+        "actionClips": [
+          {
+            "$type": "ActionSequenceEditor.Model.EventMarker, ActionSequenceEditor.Runtime",
+            "length": 1,
+            "name": "EventMarker",
+            "startTime": 166.19999694824219
+          }
+        ],
+        "active": true,
+        "color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1
+        },
+        "isLocked": false,
+        "name": "事件轨道"
+      },
+      {
+        "$type": "ActionSequenceEditor.Model.ActionGroup, ActionSequenceEditor.Runtime",
+        "ActorId": 0,
+        "active": true,
+        "isLocked": false,
+        "name": "New Group",
+        "tracks": []
+      },
+      {
+        "$type": "ActionSequenceEditor.Model.EventTrack, ActionSequenceEditor.Runtime",
+        "actionClips": [],
+        "active": true,
+        "color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1
+        },
+        "isLocked": false,
+        "name": "事件轨道"
+      }
+    ]
+  },
+  "format": "actioneditor.json",
+  "version": 2
+}
