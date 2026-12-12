@@ -1,5 +1,42 @@
 # MechStorm 开发进度
 
+### ActionSequenceEditor 异常处理（2026-12-13）
+- 专项收尾：核对剩余 67 处。播放采样故障由 `Faulted` 停播，`Played` 订阅异常直接传播，不回滚已开始的播放。属性输入换代时取消旧草稿。移除 IMGUI 整窗绘制的手势取消兜底、两处已有外层颜色恢复的 `finally` 和 Toolkit 画布释放失败时强行清树的 `finally`。对象预览只保护 `HasPreviewGUI`，释放本身失败不再重复释放。
+- 产品目录本次 `try/catch/finally` 从 67/43/24 降至 61/40/21，净减 18 行；相对 `71e26d6` 的 103/69/40，累计 36 文件 +205/-295，净减 90 行，不含测试。保留编辑回滚、文件提交结果、原生资源释放、共享状态恢复和必要的输入反馈。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 37/37 通过，含范围播放起始采样失败、播放回调失败和旧草稿失效。报告 `.codex/runs/20261212T190708Z-71cf5c0d/report.md`。限路径 `git diff --check` 通过。未做手工视觉验收、全量故障注入或全游戏回归。
+
+#### 时间轴指针释放记录
+- UI Toolkit 时间轴主动释放捕获前已清空指针编号，移除重复的 `releasing` 状态及其 `try/finally`。产品代码 `try` 68 → 67、`catch` 43 不变、`finally` 25 → 24。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 35/35 通过。新增窗口回归验证正常松开标尺保留定位，外部释放指针捕获恢复原位置。报告 `.codex/runs/20261212T185213Z-33f8d760/report.md`。限路径 `git diff --check` 通过，未做手工操作或全游戏回归。
+
+#### 序列化类型加载记录
+- 序列化类型加载：`SequenceFormats.CreateContext` 不再忽略 `ReflectionTypeLoadException` 后缓存残缺的类型列表，改为直接暴露加载失败。未改动扩展扫描、窗口更新隔离、公共接口和资源释放。本轮产品代码净减 3 行，`try` 69 → 68、`catch` 44 → 43、`finally` 保持 25。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 34/34 通过，含文档索引和序列往返，报告 `.codex/runs/20261212T184011Z-2e79a5fd/report.md`。限路径 `git diff --check` 通过。未人为破坏程序集依赖或运行全游戏回归。
+
+#### 设置与文档名称精简记录
+- 设置文件写入成功后才更新轨道列表宽度；默认文档目录直接给出本地化名称错误，弹窗不再改写异常。产品代码 `try` 71 → 69、`catch` 46 → 44、`finally` 25 不变。本轮产品代码净减 6 行。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 34/34 通过，包含写入失败保留原宽度、重试保存后读回、名称去空格及空白名称提示。报告 `.codex/runs/20261212T183152Z-ffa7052c/report.md`。限路径 `git diff --check` 通过，未手工操作弹窗或运行全游戏回归。
+
+#### 窗口和属性精简记录
+- 继续精简：窗口初始化失败只清理一次；旧字段可输入性直接查现有字典，草稿提交在校验前解除输入所有权。窗口与时间轴使用现有作用域配对，资源仍按播放、采样、选择、会话顺序释放。产品代码 `try` 80 → 71、`catch` 49 → 46、`finally` 31 → 25，其中 5 处显式 `finally` 改由 `using` 执行清理。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 34/34 通过，包括换文档后旧字段不可输入、显式写入仍报错。报告 `.codex/runs/20261212T182516Z-3fa90bb2/report.md`。限路径 `git diff --check` 通过；未做手工界面验收或全游戏回归。
+
+#### 上轮逐处精简结果
+- 逐处核对后删除重复的窗口初始化捕获、退出异常转抛和 7 处冗余 `finally`，收窄文档操作、弹窗和类型发现的异常处理。排除不支持枚举的动态程序集，真实类型加载失败报告程序集和原因。未改动事务回滚、原子写入、预览资源释放和 GUI 配对。
+- 当前产品代码 `try` 88 → 80、`catch` 54 → 49、`finally` 38 → 31。相对 `71e26d6` 净减 53 行。Unity 编译和 EditMode `MechStorm.ActionSequence.Tests` 33/33 通过，含窗口程序异常原样传播、文件错误显示和清除；报告 `.codex/runs/20261212T181421Z-8296fa83/report.md`。限路径 `git diff --check` 通过，未做手工界面验收或全游戏回归。
+
+#### 上次纠偏结果
+- 最终纠偏：恢复剪贴板、属性编辑、设置校验、新建窗口、绘制、扩展发现和原有文档入口。保留编辑事务和预览采样的重复处理精简，通知、重绘等回调错误直接传播。保留数据回滚、保存提交状态与资源释放。相对 `71e26d6`，产品代码 15 个文件增加 71 行、删除 117 行。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 33/33 通过，无失败、不确定或跳过。保留原有 28 项和 5 项异常回归，撤回剪贴板和属性编辑新增的 3 项及新建按钮状态断言。报告 `.codex/runs/20261212T174435Z-469409b7/report.md`。限路径 `git diff --check` 通过；未做手工界面验收或全游戏回归。
+
+#### 纠偏前的过程记录（以下实现和统计不代表最终状态）
+- 第三轮：副本插入成功后才发布共享剪贴板，设置与新建名称在界面直接校验，重绘异常直接传播。窗口逐帧回调仍逐窗隔离，设置写入失败仍保留草稿可重试。通用产品代码 `catch` 26 处、`finally` 14 处。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 36/36 通过，含剪贴板失败与成功、原始重绘异常、设置写入失败重试及真实 Toolkit 新建窗口无效名称校验。报告 `.codex/runs/20261212T172509Z-11c0e9c8/report.md`。未目视确认 IMGUI 样式，未跑全游戏回归。
+- 第二轮：属性可编辑性与多选缺项改为直接查询，手动保存、创建和导出不再将失败结果重新抛出，移除重复采样清理和 IMGUI 状态恢复。按关键字出现次数，产品代码剩余 `catch` 29 处、`finally` 15 处。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 33/33 通过，新增多选缺项与空值区分、换文档后拒绝旧控件写入两项。报告 `.codex/runs/20261212T170549Z-80e33a58/report.md`。未单独目视验收界面。
+- 在 AGENTS.md 明确默认暴露错误，只有原始错误未揭示风险且当前层有明确处理收益才捕获。精简双窗口、时钟、会话通知与编辑事务的重复处理，保留写入和导入失败的区分、未提交事务回滚及必要的资源释放。
+- Unity EditMode `MechStorm.ActionSequence.Tests` 31/31 通过，新增命令回滚后重试、通知异常传播、采样故障停止播放三项。报告 `.codex/runs/20261212T164906Z-4326e23b/report.md`。未做全游戏回归或手工界面验收。
+
 ## 当前阶段
 
 - 当前里程碑：P1.5 / Sprint T1已按当前交付范围验收通过（2026-11-16用户确认）；下一阶段V1尚未开始

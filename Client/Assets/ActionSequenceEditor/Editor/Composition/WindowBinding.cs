@@ -87,8 +87,8 @@ namespace ActionSequenceEditor.Composition
         private void OnChanged()
         {
             if (disposed) return;
-            try { changed(); }
-            finally { repaint(); }
+            changed();
+            repaint();
         }
         /// <summary>用当前状态刷新视图。</summary>
         public void Render(EditorSettings state) { CurrentSettings = state; repaint(); }
@@ -109,12 +109,10 @@ namespace ActionSequenceEditor.Composition
         {
             if (disposed) return;
             disposed = true; Sequence.Changed -= OnChanged;
-            try { Properties.CancelDraft(); }
-            finally
-            {
-                try { Settings.Dispose(); }
-                finally { views.Detach(owner); if (views.Count == 0) stopPlayback(); }
-            }
+            Properties.CancelDraft();
+            Settings.Dispose();
+            views.Detach(owner);
+            if (views.Count == 0) stopPlayback();
         }
     }
 }

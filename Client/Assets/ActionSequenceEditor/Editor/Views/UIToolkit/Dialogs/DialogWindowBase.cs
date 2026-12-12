@@ -35,8 +35,10 @@ namespace ActionSequenceEditor.Views.UIToolkit
         /// <summary>在当前宿主上下文执行操作。</summary>
         protected void Run(Action action)
         {
-            try { action(); error.style.display = DisplayStyle.None; }
-            catch (Exception exception) { error.text = exception.Message; error.style.display = DisplayStyle.Flex; }
+            try { action(); }
+            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
+            { error.text = exception.Message; error.style.display = DisplayStyle.Flex; return; }
+            error.style.display = DisplayStyle.None;
         }
         /// <summary>处理弹窗失去宿主绑定的情况。</summary>
         protected void LostBinding() => Close();

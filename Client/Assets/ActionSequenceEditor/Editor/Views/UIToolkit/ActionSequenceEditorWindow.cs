@@ -49,12 +49,9 @@ namespace ActionSequenceEditor.Views.UIToolkit
         public void Bind(Func<object, Action, Action, Composition.WindowBinding> createBinding)
         {
             OnDisable();
-            try
-            {
-                binding = createBinding(this, Repaint, Refresh);
-                InitializeWindow(); CreateGUI();
-            }
-            catch { OnDisable(); throw; }
+            binding = createBinding(this, Repaint, Refresh);
+            InitializeWindow();
+            CreateGUI();
         }
 
         /// <summary>打开序列编辑器窗口。</summary>
@@ -64,21 +61,25 @@ namespace ActionSequenceEditor.Views.UIToolkit
         private void OnEnable()
         {
             OnDisable();
-            try { binding = EditorHost.CreateBinding(this, Repaint, Refresh); InitializeWindow(); }
-            catch { OnDisable(); throw; }
+            binding = EditorHost.CreateBinding(this, Repaint, Refresh);
+            InitializeWindow();
         }
         /// <summary>创建Inspector代理失败时仍释放本窗口已经取得的绑定。</summary>
         private void InitializeWindow()
         {
-            EditorText.Load();
-            Styles.Load();
-            LeftWidth = Styles.TimelineLeftWidth;
-            titleContent = new GUIContent(EditorText.Title + " · UI Toolkit"); minSize = new Vector2(500, 250);
-            if (target != null) DestroyImmediate(target);
-            target = CreateInstance<UIToolkitInspectorTarget>(); target.hideFlags = HideFlags.HideAndDontSave; target.Owner = this;
-            properties.Bind(binding.Properties, Refresh);
-            binding.SetTick(Tick);
-            lastTick = EditorApplication.timeSinceStartup;
+            try
+            {
+                EditorText.Load();
+                Styles.Load();
+                LeftWidth = Styles.TimelineLeftWidth;
+                titleContent = new GUIContent(EditorText.Title + " · UI Toolkit"); minSize = new Vector2(500, 250);
+                if (target != null) DestroyImmediate(target);
+                target = CreateInstance<UIToolkitInspectorTarget>(); target.hideFlags = HideFlags.HideAndDontSave; target.Owner = this;
+                properties.Bind(binding.Properties, Refresh);
+                binding.SetTick(Tick);
+                lastTick = EditorApplication.timeSinceStartup;
+            }
+            catch { OnDisable(); throw; }
         }
         /// <summary>窗口停用时解除绑定并释放状态。</summary>
         private void OnDisable()
@@ -101,8 +102,8 @@ namespace ActionSequenceEditor.Views.UIToolkit
             refreshItem?.Pause(); refreshItem = null;
             var canvas = Canvas; Canvas = null;
             toolBar = null; viewport = null; error = null;
-            try { canvas?.Dispose(); }
-            finally { rootVisualElement.Clear(); }
+            canvas?.Dispose();
+            rootVisualElement.Clear();
         }
         /// <summary>窗口失去焦点时结束独占输入。</summary>
         private void OnLostFocus() => Canvas?.Cancel();
@@ -157,9 +158,14 @@ namespace ActionSequenceEditor.Views.UIToolkit
         /// <summary>在当前宿主上下文执行操作。</summary>
         public void Run(Action action)
         {
-            try { action(); LastError = null; if (error != null) error.style.display = DisplayStyle.None; }
-            catch (ExitGUIException) { throw; }
-            catch (Exception e) { LastError = e.Message; if (error != null) { error.text = e.Message; error.style.display = DisplayStyle.Flex; } else Debug.LogException(e); }
+            try { action(); }
+            catch (Exception e) when (e is ArgumentException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
+            {
+                ShowTimelineError(e.Message);
+                if (error == null) Debug.LogException(e);
+                return;
+            }
+            ShowTimelineError(null);
         }
         /// <summary>根据最新状态更新视图。</summary>
         public void Refresh()

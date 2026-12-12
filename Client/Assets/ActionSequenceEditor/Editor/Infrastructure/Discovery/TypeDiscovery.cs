@@ -18,13 +18,14 @@ namespace ActionSequenceEditor.Infrastructure
         {
             if (!implementations.TryGetValue(type, out var result))
             {
-                loadedAssemblies ??= AppDomain.CurrentDomain.GetAssemblies();
+                loadedAssemblies ??= AppDomain.CurrentDomain.GetAssemblies().Where(assembly => !assembly.IsDynamic).ToArray();
                 var found = new List<Type>();
                 foreach (var assembly in loadedAssemblies)
                 {
                     // 单个不可枚举程序集不阻断其他业务扩展的发现；不额外加载磁盘程序集。
                     try { found.AddRange(assembly.GetExportedTypes().Where(candidate => type.IsAssignableFrom(candidate) && !candidate.IsAbstract)); }
-                    catch { continue; }
+                    catch (Exception error) when (error is ReflectionTypeLoadException or TypeLoadException or System.IO.FileNotFoundException or System.IO.FileLoadException)
+                    { UnityEngine.Debug.LogWarning($"无法枚举程序集 {assembly.FullName}：{error}"); }
                 }
                 result = found.ToArray();
                 implementations.Add(type, result);

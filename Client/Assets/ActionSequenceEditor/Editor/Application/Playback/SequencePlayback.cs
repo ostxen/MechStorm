@@ -37,8 +37,8 @@ namespace ActionSequenceEditor.Application
         {
             if (disposed) return;
             disposed = true; sampler.Faulted -= OnFaulted;
-            try { Stop(false); }
-            finally { Played = null; Stopped = null; }
+            Played = null; Stopped = null;
+            Stop(false);
         }
         /// <summary>开始或恢复序列播放。</summary>
         public void Play(float now)
@@ -46,19 +46,15 @@ namespace ActionSequenceEditor.Application
             if (!sampler.HasSequence) return;
             var runGeneration = ++generation;
             previousClockTime = now; IsPaused = false; IsPlaying = true;
-            try
+            if (RangePlaybackEnabled)
             {
-                if (RangePlaybackEnabled)
-                {
-                    var min = sampler.RangeMin;
-                    var max = Math.Min(sampler.RangeMax, sampler.Length);
-                    if (max <= min) { Stop(); return; }
-                    if (sampler.CurrentTime < min || sampler.CurrentTime >= max) sampler.Sample(min);
-                    if (generation != runGeneration) return;
-                }
-                Played?.Invoke();
+                var min = sampler.RangeMin;
+                var max = Math.Min(sampler.RangeMax, sampler.Length);
+                if (max <= min) { Stop(); return; }
+                if (sampler.CurrentTime < min || sampler.CurrentTime >= max) sampler.Sample(min);
+                if (generation != runGeneration) return;
             }
-            catch { if (generation == runGeneration) Stop(false); throw; }
+            Played?.Invoke();
         }
         /// <summary>暂停或恢复播放时钟。</summary>
         public void SetPaused(bool paused) => IsPaused = paused;

@@ -141,6 +141,7 @@ namespace ActionSequenceEditor.Presentation
             if (!ReferenceEquals(inputSequence, editing.Sequence) || inputSelectionVersion != selected) viewKeys.Clear();
             inputSequence = editing.Sequence;
             inputSequenceVersion = editing.Version; inputSelectionVersion = selected; inputGeneration++;
+            CancelDraft();
             inputPaths.Clear(); inputIds.Clear();
             inputDescriptions.Clear(); inputTypes.Clear();
         }
@@ -192,8 +193,8 @@ namespace ActionSequenceEditor.Presentation
         /// <summary>检查输入目标是否仍可编辑。</summary>
         public bool CanInput(PropertyFieldId id)
         {
-            try { return CanInput(ResolveInput(id)); }
-            catch (InvalidOperationException) { return false; }
+            SynchronizeInputs();
+            return inputPaths.TryGetValue(id, out var path) && CanInput(path);
         }
         /// <summary>开始暂存一次连续字段输入。</summary>
         public PropertyDraft BeginDraft(PropertyFieldId id)
@@ -274,7 +275,7 @@ namespace ActionSequenceEditor.Presentation
         {
             RequireAvailableEdit();
             path.ValidateOwner();
-            if (draft != null && (draft.Version != editing.Version || !draft.Path.CanEdit)) CancelDraft();
+            if (draft != null && !draft.Path.CanEdit) CancelDraft();
             if (draft != null && draft.Path.SameLocation(path)) return draft;
             CancelDraft();
             return draft = new PropertyDraft(path, editing.Version);
@@ -290,21 +291,12 @@ namespace ActionSequenceEditor.Presentation
         {
             RequireDraft(input);
             if (editing.IsEditing) throw new InvalidOperationException("请先完成当前编辑。");
-            try
-            {
-                input.Path.ValidateOwner();
-                if (input.Version != editing.Version || !input.Originals.SequenceEqual(input.Path.ReadValues()))
-                    throw new InvalidOperationException("属性已被其他操作修改，请重新输入。");
-            }
-            catch
-            {
-                // 已失效的路径不能继续占用输入；取消不影响其他窗口的作者事务。
-                CancelDraft(input);
-                throw;
-            }
-            input.Value = value;
-            // 先清输入所有权，提交通知即使同步重建控件也不会二次提交。
+            // 从这里开始无论冲突还是写入成功，都不再接受同一草稿的提交。
             CancelDraft(input);
+            input.Path.ValidateOwner();
+            if (input.Version != editing.Version || !input.Originals.SequenceEqual(input.Path.ReadValues()))
+                throw new InvalidOperationException("属性已被其他操作修改，请重新输入。");
+            input.Value = value;
             if (input.Originals.Any(original => !Equals(original, value))) Write(input.Path, value);
         }
         /// <summary>取消未提交的字段输入。</summary>
@@ -319,11 +311,7 @@ namespace ActionSequenceEditor.Presentation
         {
             if (input == null || !input.Active || !ReferenceEquals(input, draft))
                 throw new InvalidOperationException("属性输入已取消或失去焦点。");
-            if (input.FieldId.HasValue)
-            {
-                try { ResolveInput(input.FieldId.Value); }
-                catch { CancelDraft(input); throw; }
-            }
+            if (input.FieldId.HasValue) ResolveInput(input.FieldId.Value);
         }
         /// <summary>在集合末尾添加元素。</summary>
         private void Append(PropertyPath path, Type collectionType)

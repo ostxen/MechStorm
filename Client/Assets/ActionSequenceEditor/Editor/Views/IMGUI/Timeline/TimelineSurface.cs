@@ -50,12 +50,12 @@ namespace ActionSequenceEditor.Views.IMGUI
             input.Begin();
             var body = new Rect(0, 40, bounds.width, Mathf.Max(0, bounds.height - 56));
             Presenter.Resize(new TimelineSize(body.width, body.height, 28, bounds.width, 9));
-            var previousColor = GUI.color;
-            try { drawToolBar(); }
-            finally { GUI.color = previousColor; }
-            GUILayout.BeginArea(body);
-            try { TimelineRenderer.Body(State); controls.DrawHeaders(); }
-            finally { GUILayout.EndArea(); }
+            drawToolBar();
+            using (new GUILayout.AreaScope(body))
+            {
+                TimelineRenderer.Body(State);
+                controls.DrawHeaders();
+            }
             TimelineRenderer.Ruler(State, playback);
             controls.DrawFooter(bounds);
             controls.DrawScroll(body);

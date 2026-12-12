@@ -66,13 +66,13 @@ namespace ActionSequenceEditor.Views.IMGUI
         /// <summary>绘制工具栏右侧的操作入口。</summary>
         private void DrawToolBarRight(float width)
         {
-            var color = GUI.color;
-            try
+            if (width >= 680)
             {
+                var color = GUI.color;
                 GUI.color = Color.white.WithAlpha(0.3f);
-                if (width >= 680) GUILayout.Label(string.Format(EditorText.ToolBarLastSaveTime, binding.LastSave.ToString("HH:mm:ss")), EditorStyles.miniLabel);
+                GUILayout.Label(string.Format(EditorText.ToolBarLastSaveTime, binding.LastSave.ToString("HH:mm:ss")), EditorStyles.miniLabel);
+                GUI.color = color;
             }
-            finally { GUI.color = color; }
 
             if (GUILayout.Button(new GUIContent(Styles.SaveIcon, EditorText.SaveMenuHint), EditorStyles.toolbarButton,
                     GUILayout.Width(26)))

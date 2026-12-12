@@ -28,10 +28,8 @@ namespace ActionSequenceEditor.Infrastructure
         public bool OpenPicked(object value, Func<bool> confirmSwitch)
         {
             if (value is not TextAsset candidate) throw new InvalidOperationException(EditorText.InvalidSequence);
-            Application.SequenceOpenData data;
             // 先验证候选，再询问是否切换；无效 JSON 不应打断当前编辑。
-            try { data = repository.ReadSource(candidate); }
-            catch (System.IO.InvalidDataException error) { throw new System.IO.InvalidDataException(EditorText.InvalidSequence + " " + error.Message, error); }
+            var data = repository.ReadSource(candidate);
             if (!ReferenceEquals(candidate, Source))
             {
                 if (!confirmSwitch()) return false;
@@ -43,8 +41,7 @@ namespace ActionSequenceEditor.Infrastructure
         /// <summary>在不同文档之间切换。</summary>
         private void Switch(Application.SequenceOpenData data, TextAsset candidate)
         {
-            var result = lifecycle.Open(data);
-            if (!result.Succeeded) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(result.Exception).Throw();
+            lifecycle.Open(data);
             source = candidate;
             playback.Stop(false);
         }

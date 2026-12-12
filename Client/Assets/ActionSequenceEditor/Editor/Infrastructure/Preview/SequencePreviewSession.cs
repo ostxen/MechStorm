@@ -65,27 +65,23 @@ namespace ActionSequenceEditor.Infrastructure
             var version = generation;
             var activePointers = pointers;
             var activeStarts = starts.ToArray();
-            try
-            {
-                if (!isApplicationPlaying || currentTime > previousTime)
-                    foreach (var pointer in activePointers)
-                    {
-                        if (generation != version) return;
-                        pointer.TriggerForward(currentTime, previousTime);
-                    }
-                if (!isApplicationPlaying || currentTime < previousTime)
-                    for (var i = activePointers.Count - 1; i >= 0; i--)
-                    {
-                        if (generation != version) return;
-                        activePointers[i].TriggerBackward(currentTime, previousTime);
-                    }
-                foreach (var pointer in activeStarts)
+            if (!isApplicationPlaying || currentTime > previousTime)
+                foreach (var pointer in activePointers)
                 {
                     if (generation != version) return;
-                    pointer.Update(currentTime, previousTime);
+                    pointer.TriggerForward(currentTime, previousTime);
                 }
+            if (!isApplicationPlaying || currentTime < previousTime)
+                for (var i = activePointers.Count - 1; i >= 0; i--)
+                {
+                    if (generation != version) return;
+                    activePointers[i].TriggerBackward(currentTime, previousTime);
+                }
+            foreach (var pointer in activeStarts)
+            {
+                if (generation != version) return;
+                pointer.Update(currentTime, previousTime);
             }
-            catch { if (generation == version) Dispose(); throw; }
         }
         /// <summary>解除绑定并释放本实例持有的资源。</summary>
         public void Dispose()

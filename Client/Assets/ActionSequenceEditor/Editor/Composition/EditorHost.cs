@@ -38,13 +38,10 @@ namespace ActionSequenceEditor
         /// <summary>恢复失败保留快照；不能把损坏内容当空文档继续覆盖。</summary>
         private static void RestoreRecovery()
         {
-            try
+            try { composition.RestoreRecovery(); }
+            catch (Exception error) when (error is System.IO.InvalidDataException or FormatException or ArgumentException)
             {
-                composition.RestoreRecovery();
-            }
-            catch (Exception error)
-            {
-                Debug.LogError("ActionSequenceEditor 文档恢复失败，恢复快照仍保留：" + error.Message);
+                Debug.LogError("ActionSequenceEditor 文档恢复失败，恢复快照仍保留：" + error);
             }
         }
         /// <summary>即使恢复编码失败也释放预览和选择代理，但不代替用户保存文件。</summary>

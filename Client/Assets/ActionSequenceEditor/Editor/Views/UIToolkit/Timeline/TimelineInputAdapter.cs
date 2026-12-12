@@ -17,8 +17,8 @@ namespace ActionSequenceEditor.Views.UIToolkit
         private readonly TimelinePresenter presenter;
         /// <summary>正在处理输入的指针标识。</summary>
         private int pointer = -1;
-        /// <summary>标记正在释放捕获以及适配器是否已释放。</summary>
-        private bool releasing, disposed;
+        /// <summary>适配器是否已释放。</summary>
+        private bool disposed;
         /// <summary>当前输入对应的时间轴区域。</summary>
         private TimelineRegion region;
         /// <summary>当前捕获的指针编号。</summary>
@@ -37,10 +37,9 @@ namespace ActionSequenceEditor.Views.UIToolkit
         public void Capture(bool value)
         {
             if (value) { if (pointer >= 0) canvas.CapturePointer(pointer); return; }
+            // 先清除指针，主动释放触发的 CaptureOut 不应取消手势。
             var previous = pointer; pointer = -1;
-            if (previous < 0 || !canvas.HasPointerCapture(previous)) return;
-            releasing = true;
-            try { canvas.ReleasePointer(previous); } finally { releasing = false; }
+            if (previous >= 0 && canvas.HasPointerCapture(previous)) canvas.ReleasePointer(previous);
         }
         /// <summary>此次输入使用的按键。</summary>
         private static PointerButton Button(int value) => value == 2 ? PointerButton.Middle : value == 1 ? PointerButton.Secondary : PointerButton.Primary;
@@ -137,7 +136,7 @@ namespace ActionSequenceEditor.Views.UIToolkit
             presenter.Key(new KeyInput(key.Value)); e.StopPropagation(); e.PreventDefault();
         }
         /// <summary>失去指针捕获时取消未完成的操作。</summary>
-        private void CaptureOut(PointerCaptureOutEvent e) { if (!releasing && pointer >= 0) presenter.Cancel(); }
+        private void CaptureOut(PointerCaptureOutEvent e) { if (pointer >= 0) presenter.Cancel(); }
         /// <summary>处理指针离开区域。</summary>
         private void Leave(PointerLeaveEvent e) { if (pointer < 0) presenter.Pointer(new PointerInput(PointerAction.Move, -1, -1)); }
         /// <summary>解除视图或输入绑定。</summary>

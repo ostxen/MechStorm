@@ -44,6 +44,9 @@ namespace MechStorm.ActionSequence.Tests
         {
             var path = "Assets/ActionSequenceEditor";
             var catalog = new SequenceDialogCatalog(() => path);
+            Assert.That(catalog.ValidateName("  NewAction  "), Is.EqualTo("NewAction"));
+            Assert.That(Assert.Throws<System.ArgumentException>(() => catalog.ValidateName("   ")).Message,
+                Is.EqualTo(ActionSequenceEditor.EditorText.InvalidResourceName));
             Assert.That(catalog.DefaultSaveDirectory, Is.EqualTo(path));
             path = "Assets/../ProjectSettings";
             Assert.That(catalog.DefaultSaveDirectory, Is.EqualTo("Assets"));
@@ -104,6 +107,12 @@ namespace MechStorm.ActionSequence.Tests
             {
                 toolkit.CreateGUI();
                 Assert.That(toolkit.Canvas, Is.Not.Null);
+                var failure = new System.NullReferenceException("窗口回调失败");
+                Assert.That(Assert.Throws<System.NullReferenceException>(() => toolkit.Run(() => throw failure)), Is.SameAs(failure));
+                toolkit.Run(() => throw new IOException("文件不可用"));
+                Assert.That(toolkit.LastError, Is.EqualTo("文件不可用"));
+                toolkit.Run(() => { });
+                Assert.That(toolkit.LastError, Is.Null);
                 var welcome = toolkit.Canvas.Q("timeline-welcome");
                 Assert.That(welcome.Children().OfType<Label>().Count(), Is.EqualTo(1));
                 var buttons = welcome.Children().OfType<Button>().ToArray();
@@ -114,6 +123,47 @@ namespace MechStorm.ActionSequence.Tests
                 Assert.That(ActionSequenceEditor.Styles.PlayIcon, Is.Not.Null);
             }
             finally { Object.DestroyImmediate(toolkit); }
+        }
+
+        /// <summary>标尺正常松开提交定位，意外失去捕获则恢复按下前的位置。</summary>
+        [UnityEngine.TestTools.UnityTest]
+        public System.Collections.IEnumerator RulerReleaseAndCaptureLoss()
+        {
+            var session = SequenceComposition.Create();
+            using var composition = new EditorComposition(session);
+            session.Open(new SequenceOpenData(new SampleSequence()));
+            var views = new ActionSequenceEditor.EditorViewRegistry();
+            var settings = new SettingsSession(new SettingsFileStore(Path.Combine(Path.GetTempPath(), System.Guid.NewGuid().ToString("N"))));
+            var window = ScriptableObject.CreateInstance<ToolkitWindow>();
+            try
+            {
+                window.ShowUtility();
+                window.Bind((owner, repaint, changed) => composition.CreateBinding(owner, repaint, changed, views, settings));
+                yield return null;
+                var canvas = window.Canvas;
+                var root = window.rootVisualElement;
+                var point = new Vector2(canvas.Left + 30, 30);
+                using (var down = PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, mousePosition = point }))
+                { down.target = root; root.SendEvent(down); }
+                Assert.That(canvas.PointerId, Is.EqualTo(PointerId.mousePointerId));
+                using (var up = PointerUpEvent.GetPooled(new Event { type = EventType.MouseUp, mousePosition = point }))
+                { up.target = root; root.SendEvent(up); }
+                Assert.That(canvas.PointerId, Is.EqualTo(-1));
+                var committed = window.Playback.Time;
+                Assert.That(committed, Is.GreaterThan(0));
+                point.x += 40;
+                using (var down = PointerDownEvent.GetPooled(new Event { type = EventType.MouseDown, mousePosition = point }))
+                { down.target = root; root.SendEvent(down); }
+                Assert.That(window.Playback.Time, Is.GreaterThan(committed));
+                Assert.That(canvas.HasPointerCapture(PointerId.mousePointerId), Is.True);
+                canvas.ReleasePointer(PointerId.mousePointerId);
+                // UI Toolkit 在指针事件派发结束时处理捕获变更。
+                using (var move = PointerMoveEvent.GetPooled(new Event { type = EventType.MouseMove, mousePosition = point }))
+                { move.target = root; root.SendEvent(move); }
+                Assert.That(canvas.PointerId, Is.EqualTo(-1));
+                Assert.That(window.Playback.Time, Is.EqualTo(committed));
+            }
+            finally { window.Close(); }
         }
 
         /// <summary>新建窗口默认选中基础样例，同时允许切换到综合样例。</summary>
@@ -180,6 +230,145 @@ namespace MechStorm.ActionSequence.Tests
                 Assert.That(dir.GetFiles("*.tmp"), Is.Empty);
             }
             finally { dir.Delete(true); }
+        }
+
+        /// <summary>设置输入无效或写入失败都不能提前发布，重试成功只通知一次。</summary>
+        [Test]
+        public void InvalidSettingsAndWriteFailureDoNotPublishChanges()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "ActionSettings_" + System.Guid.NewGuid().ToString("N"));
+            var file = Path.Combine(directory, "settings.json");
+            var store = new SettingsFileStore(file);
+            var session = new SettingsSession(store);
+            var original = session.Current;
+            var width = store.TrackListLeftMargin;
+            Assert.Throws<DirectoryNotFoundException>(() => store.WriteMargin(original, width + 10));
+            Assert.That(store.TrackListLeftMargin, Is.EqualTo(width));
+            var notifications = 0;
+            session.Changed += () => notifications++;
+            using var presenter = new ActionSequenceEditor.Presentation.SettingsPresenter(session, new ActionSequenceEditor.Views.IMGUI.SettingsWindow());
+            Assert.That(presenter.Change(defaultSaveDirectory: " ").Succeeded, Is.False);
+            Assert.That(presenter.Change(frameRate: 0).Succeeded, Is.False);
+            Assert.That(presenter.Change(frameRate: 24).Succeeded, Is.False);
+            Assert.That(session.Current, Is.SameAs(original));
+            Assert.That(notifications, Is.Zero);
+            Directory.CreateDirectory(directory);
+            try
+            {
+                Assert.That(presenter.Apply().Succeeded, Is.True);
+                Assert.That(session.Current.FrameRate, Is.EqualTo(24));
+                Assert.That(notifications, Is.EqualTo(1));
+                store.WriteMargin(session.Current, width + 10);
+                Assert.That(store.TrackListLeftMargin, Is.EqualTo(width + 10));
+                store.Write(session.Current);
+                var saved = new SettingsFileStore(file);
+                saved.Read();
+                Assert.That(saved.TrackListLeftMargin, Is.EqualTo(width + 10));
+            }
+            finally { File.Delete(file); Directory.Delete(directory); }
+        }
+
+        /// <summary>窗口刷新应保留原始错误，不经过聚合包装。</summary>
+        [Test]
+        public void RepaintPreservesCallbackException()
+        {
+            var registry = new ActionSequenceEditor.EditorViewRegistry();
+            var failure = new System.InvalidOperationException("绘制错误");
+            registry.Attach(new object(), () => throw failure, () => { });
+            Assert.That(Assert.Throws<System.InvalidOperationException>(registry.Repaint), Is.SameAs(failure));
+        }
+
+        /// <summary>换文档后旧字段不可输入，显式写入仍须报错。</summary>
+        [Test]
+        public void StaleFieldCannotWriteIntoNewDocument()
+        {
+            using var session = SequenceComposition.Create();
+            session.Open(new SequenceOpenData(new SampleSequence()));
+            var presenter = new ActionSequenceEditor.Presentation.PropertyPresenter(new PropertyEditing(session, new PropertyValueFactory()),
+                new NodeEditing(session), new ClipEditing(session), () => null);
+            var id = presenter.CaptureTarget(session.Sequence.AllTracks.First()).Id;
+            Assert.That(presenter.CanInput(id), Is.True);
+            var notes = presenter.CaptureSequenceInputs().First(field => field.Type == typeof(string));
+            var draft = presenter.BeginDraft(notes.Id);
+            presenter.PreviewDraft(draft, "旧草稿");
+            session.Open(new SequenceOpenData(new SampleSequence()));
+            Assert.That(presenter.CanInput(id), Is.False);
+            Assert.That(draft.Active, Is.False);
+            Assert.Throws<System.InvalidOperationException>(() => presenter.CommitDraft(draft, "旧草稿"));
+            Assert.That(((SampleSequence)session.Sequence).Notes, Is.Not.EqualTo("旧草稿"));
+            Assert.Throws<System.InvalidOperationException>(() => presenter.Rename(id, "旧控件"));
+        }
+
+        /// <summary>半途失败的命令只回滚一次，原始异常必须传到命令调用者。</summary>
+        [Test]
+        public void FailedEditRestoresDocumentAndReleasesTransaction()
+        {
+            using var session = SequenceComposition.Create();
+            session.Open(new SequenceOpenData(new SampleSequence()));
+            var original = session.Sequence.AllTracks.First().Name;
+            var failure = new System.NullReferenceException("编辑失败");
+            var notifications = 0;
+            session.Changed += () => notifications++;
+            var error = Assert.Throws<System.NullReferenceException>(() => session.Edit("失败", () =>
+            {
+                session.Sequence.AllTracks.First().Name = "未提交";
+                throw failure;
+            }));
+            Assert.That(error, Is.SameAs(failure));
+            Assert.That(notifications, Is.EqualTo(1));
+            Assert.That(session.IsEditing, Is.False);
+            Assert.That(session.Sequence.AllTracks.First().Name, Is.EqualTo(original));
+            session.Edit("重试", () => session.Sequence.AllTracks.First().Name = "成功");
+            Assert.That(session.Sequence.AllTracks.First().Name, Is.EqualTo("成功"));
+        }
+
+        /// <summary>订阅方报错不应被转换为打开文件失败或无声的警告。</summary>
+        [Test]
+        public void NotificationFaultEscapesDocumentOpen()
+        {
+            var repository = new SequenceFileRepository();
+            using var session = SequenceComposition.Create(repository);
+            var lifecycle = SequenceComposition.Lifecycle(session, repository);
+            var failure = new System.InvalidOperationException("视图更新失败");
+            session.Changed += () => throw failure;
+            var document = new BasicSequence();
+            var error = Assert.Throws<System.InvalidOperationException>(() => lifecycle.Open(new SequenceOpenData(document)));
+            Assert.That(error, Is.SameAs(failure));
+            Assert.That(session.Sequence, Is.SameAs(document));
+        }
+
+        /// <summary>采样失败停止当前播放，不丢失扩展抛出的异常。</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PreviewFailureStopsPlaybackAndPropagates(bool rangeStart)
+        {
+            var sequence = new SampleSequence { RangeMin = 2, RangeMax = 5 };
+            var failure = new System.InvalidOperationException("预览失败");
+            using var sampler = new SequenceSampler(() => sequence, _ => throw failure);
+            using var playback = new SequencePlayback(sampler) { RangePlaybackEnabled = rangeStart };
+            if (!rangeStart) playback.Play(0);
+            var error = rangeStart ? Assert.Throws<System.InvalidOperationException>(() => playback.Play(0))
+                : Assert.Throws<System.InvalidOperationException>(() => playback.Update(.1f, 1));
+            Assert.That(error, Is.SameAs(failure));
+            Assert.That(playback.IsPlaying, Is.False);
+            Assert.That(sampler.IsInitialized, Is.False);
+        }
+
+        /// <summary>开始通知失败不应被当成采样故障回滚播放。</summary>
+        [Test]
+        public void PlayedNotificationPreservesPlaybackAndOriginalError()
+        {
+            var sequence = new SampleSequence { RangeMin = 2, RangeMax = 5 };
+            using var sampler = new SequenceSampler(() => sequence, _ => null);
+            using var playback = new SequencePlayback(sampler) { RangePlaybackEnabled = true };
+            var failure = new System.InvalidOperationException("播放通知失败");
+            playback.Played += () => throw failure;
+            Assert.That(Assert.Throws<System.InvalidOperationException>(() => playback.Play(0)), Is.SameAs(failure));
+            Assert.That(playback.IsPlaying, Is.True);
+            Assert.That(sampler.CurrentTime, Is.EqualTo(2));
+            playback.Stop();
+            Assert.That(playback.IsPlaying, Is.False);
+            Assert.That(sampler.IsInitialized, Is.False);
         }
 
         /// <summary>区分外部修改导致的写前拒绝和落盘后的导入失败，并核对文件及会话基线。</summary>

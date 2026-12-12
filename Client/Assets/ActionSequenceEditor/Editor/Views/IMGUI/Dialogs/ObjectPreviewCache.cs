@@ -28,13 +28,10 @@ namespace ActionSequenceEditor.Views.IMGUI
         /// <summary>为目标创建预览编辑器。</summary>
         public static ObjectPreviewEditor Make(Object target)
         {
-            var preview = new ObjectPreviewEditor();
+            var preview = new ObjectPreviewEditor { editor = Editor.CreateEditor(target) };
             try
             {
-                preview.editor = Editor.CreateEditor(target);
                 if (preview.editor != null && preview.editor.HasPreviewGUI()) return preview;
-                preview.Dispose();
-                return null;
             }
             catch
             {
@@ -42,6 +39,8 @@ namespace ActionSequenceEditor.Views.IMGUI
                 preview.Dispose();
                 throw;
             }
+            preview.Dispose();
+            return null;
         }
         /// <summary>解除绑定并释放本实例持有的资源。</summary>
         public void Dispose()

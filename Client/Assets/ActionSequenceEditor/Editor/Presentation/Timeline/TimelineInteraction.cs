@@ -165,8 +165,8 @@ namespace ActionSequenceEditor.Presentation.Timeline
             try { Clear(); }
             finally
             {
-                try { structure.Cancel(); }
-                finally { clip.Cancel(); }
+                structure.Cancel();
+                clip.Cancel();
             }
             if (selected != null) selection.Set(selected.Where(item => session.Sequence != null && session.Sequence.directables.Contains(item)).ToArray(), false);
             if (seek) playhead.Seek(seekBefore);

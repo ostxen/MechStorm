@@ -27,9 +27,9 @@ namespace ActionSequenceEditor.Views.IMGUI
             if (!string.IsNullOrEmpty(error)) EditorGUILayout.HelpBox(error, MessageType.Error);
             if (GUILayout.Button("确定"))
             {
-                try { rename(newName); Close(); }
-                catch (ExitGUIException) { throw; }
-                catch (Exception exception) { error = exception.Message; }
+                try { rename(newName); }
+                catch (InvalidOperationException exception) { error = exception.Message; return; }
+                Close();
             }
         }
     }

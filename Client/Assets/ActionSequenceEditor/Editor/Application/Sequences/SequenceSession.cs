@@ -157,8 +157,8 @@ namespace ActionSequenceEditor.Application
                 throw new InvalidOperationException("请先完成或取消当前手势，再执行独立编辑命令。");
             var token = BeginEdit(commandOwner);
             if (token == null) throw new InvalidOperationException("没有打开的文档。");
-            try { action(); if (owns) token.Commit(label); }
-            catch { token.Cancel(); throw; }
+            token.Update(action);
+            if (owns) token.Commit(label);
         }
         /// <summary>取消当前编辑并还原操作前状态。</summary>
         public void CancelEdit()
@@ -199,15 +199,13 @@ namespace ActionSequenceEditor.Application
         private void Notify(bool content = true)
         {
             Version++;
-            var warnings = new System.Collections.Generic.List<string>();
-            if (content) Publish(ContentChanged);
-            Publish(Changed);
-            NotificationWarning = warnings.Count == 0 ? null : string.Join("; ", warnings);
-            void Publish(Action listeners)
+            NotificationWarning = null;
+            try
             {
-                foreach (var listener in listeners?.GetInvocationList() ?? Array.Empty<Delegate>())
-                    try { ((Action)listener)(); } catch (Exception error) { warnings.Add(error.Message); }
+                if (content) ContentChanged?.Invoke();
+                Changed?.Invoke();
             }
+            catch (Exception error) { NotificationWarning = error.Message; throw; }
         }
         /// <summary>防止已释放的实例继续接受操作。</summary>
         private void ThrowIfDisposed() { if (disposed) throw new ObjectDisposedException(nameof(SequenceSession)); }

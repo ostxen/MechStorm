@@ -64,8 +64,8 @@ namespace ActionSequenceEditor.Views.IMGUI
             if (GUILayout.Button(EditorText.CreateAssetConfirm))
             {
                 try { SubmitCreation(); }
-                catch (ExitGUIException) { throw; }
-                catch (Exception exception) { error = exception.Message; }
+                catch (Exception exception) when (exception is ArgumentException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
+                { error = exception.Message; }
             }
             if (GUILayout.Button(EditorText.TipsCancel)) editorWindow.Close();
         }

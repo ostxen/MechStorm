@@ -39,7 +39,7 @@ namespace ActionSequenceEditor.Serialization
             if (bytes == null || bytes.Length == 0) throw new InvalidDataException("$: empty document.");
             JsonValue envelope;
             try { envelope = JsonText.Parse(Utf8.GetString(bytes)); }
-            catch (DecoderFallbackException) { throw new InvalidDataException("$: invalid UTF-8 document."); }
+            catch (DecoderFallbackException error) { throw new InvalidDataException("$: invalid UTF-8 document.", error); }
             if (envelope.Kind != JsonValue.ValueKind.Object
                 || !envelope.Members.Keys.OrderBy(k => k, StringComparer.Ordinal).SequenceEqual(new[] { "document", "format", "version" })
                 || envelope.Members["format"].Kind != JsonValue.ValueKind.String || envelope.Members["format"].Scalar != Id

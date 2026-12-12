@@ -16,14 +16,11 @@ namespace ActionSequenceEditor.Views.IMGUI
             var lastRect = GUILayoutUtility.GetLastRect();
             GUILayout.Space(14);
             var color = GUI.color;
-            try
-            {
-                GUI.color = new Color(0, 0, 0, 0.25f);
-                GUI.DrawTexture(new Rect(0, lastRect.yMax + 6, Screen.width, 4), texture);
-                GUI.DrawTexture(new Rect(0, lastRect.yMax + 6, Screen.width, 1), texture);
-                GUI.DrawTexture(new Rect(0, lastRect.yMax + 9, Screen.width, 1), texture);
-            }
-            finally { GUI.color = color; }
+            GUI.color = new Color(0, 0, 0, 0.25f);
+            GUI.DrawTexture(new Rect(0, lastRect.yMax + 6, Screen.width, 4), texture);
+            GUI.DrawTexture(new Rect(0, lastRect.yMax + 6, Screen.width, 1), texture);
+            GUI.DrawTexture(new Rect(0, lastRect.yMax + 9, Screen.width, 1), texture);
+            GUI.color = color;
         }
 
         /// <summary>取消系统对话框也结束水平布局；只读文本不会重新启用外层禁用控件。</summary>

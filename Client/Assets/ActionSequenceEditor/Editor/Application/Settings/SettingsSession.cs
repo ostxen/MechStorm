@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.IO;
 
 namespace ActionSequenceEditor.Application
 {
@@ -61,16 +61,11 @@ namespace ActionSequenceEditor.Application
             try
             {
                 try { store.Write(candidate); }
-                catch (Exception error) { return SettingsResult.Failure(error.Message); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                { return SettingsResult.Failure(error.Message); }
                 Current = candidate;
-                // 显示订阅失败不能把已落盘的提交变成失败，也不能阻断其他视图。
-                var errors = new List<string>();
-                foreach (var listener in Changed?.GetInvocationList() ?? Array.Empty<Delegate>())
-                {
-                    try { ((Action)listener)(); }
-                    catch (Exception error) { errors.Add(error.Message); }
-                }
-                return SettingsResult.Success(true, errors.Count == 0 ? null : string.Join("; ", errors));
+                Changed?.Invoke();
+                return SettingsResult.Success(true);
             }
             finally { committing = false; }
         }

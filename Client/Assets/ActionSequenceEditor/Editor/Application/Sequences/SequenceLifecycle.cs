@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 namespace ActionSequenceEditor.Application
 {
@@ -50,35 +51,35 @@ namespace ActionSequenceEditor.Application
         {
             if (string.IsNullOrEmpty(target)) return SequenceOperationResult.Cancel();
             var committed = false;
+            if (session.IsEditing) return SequenceOperationResult.Failure(new InvalidOperationException("请先完成或取消当前编辑，再创建文档。"));
             try
             {
-                if (session.IsEditing) throw new InvalidOperationException("请先完成或取消当前编辑，再创建文档。");
                 target = repository.ValidatePath(target);
                 repository.Commit(target, factory.Create(type), null);
                 committed = true;
                 repository.Import(target);
                 return SequenceOperationResult.Success(true);
             }
-            catch (Exception error) { return SequenceOperationResult.Failure(error, committed); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            { return SequenceOperationResult.Failure(error, committed); }
         }
         /// <summary>打开指定序列。</summary>
         public SequenceOperationResult Open(string path)
         {
             if (string.IsNullOrEmpty(path)) return SequenceOperationResult.Cancel();
-            try
-            {
-                RequireSwitch();
-                var source = repository.Read(path);
-                RequireSwitch();
-                session.Open(source); return SequenceOperationResult.Success();
-            }
-            catch (Exception error) { return SequenceOperationResult.Failure(error); }
+            RequireSwitch();
+            SequenceOpenData source;
+            try { source = repository.Read(path); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            { return SequenceOperationResult.Failure(error); }
+            return Open(source);
         }
         /// <summary>打开指定序列。</summary>
         public SequenceOperationResult Open(SequenceOpenData source)
         {
-            try { RequireSwitch(); session.Open(source); return SequenceOperationResult.Success(); }
-            catch (Exception error) { return SequenceOperationResult.Failure(error); }
+            RequireSwitch();
+            session.Open(source);
+            return SequenceOperationResult.Success();
         }
         /// <summary>检查是否允许离开当前文档。</summary>
         private void RequireSwitch()
@@ -90,32 +91,30 @@ namespace ActionSequenceEditor.Application
         {
             var committed = session.CommitVersion;
             try { session.Save(target); return SequenceOperationResult.Success(true); }
-            catch (Exception error) { return SequenceOperationResult.Failure(error, session.CommitVersion != committed); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            { return SequenceOperationResult.Failure(error, session.CommitVersion != committed); }
         }
         /// <summary>将当前文档保存到新路径。</summary>
         public SequenceOperationResult SaveAs(string target)
         {
             if (string.IsNullOrEmpty(target)) return SequenceOperationResult.Cancel();
-            try
-            {
-                target = repository.ValidatePath(target);
-                if (string.Equals(target, session.Path, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("另存为必须选择新目标。");
-            }
-            catch (Exception error) { return SequenceOperationResult.Failure(error); }
+            try { target = repository.ValidatePath(target); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+            { return SequenceOperationResult.Failure(error); }
+            if (string.Equals(target, session.Path, StringComparison.OrdinalIgnoreCase))
+                return SequenceOperationResult.Failure(new InvalidOperationException("另存为必须选择新目标。"));
             return Save(target);
         }
         /// <summary>按所选格式导出独立副本。</summary>
         public SequenceOperationResult Export(string target, string formatId)
         {
             if (string.IsNullOrEmpty(target)) return SequenceOperationResult.Cancel();
-            try
-            {
-                if (session.Sequence == null) throw new InvalidOperationException("没有打开的文档。");
-                if (session.IsEditing) throw new InvalidOperationException("请先完成或取消当前编辑，再导出。");
-                exporter.Export(session.Sequence, session.Path, target, formatId);
-                return SequenceOperationResult.Success(true);
-            }
-            catch (Exception error) { return SequenceOperationResult.Failure(error); }
+            if (session.Sequence == null) return SequenceOperationResult.Failure(new InvalidOperationException("没有打开的文档。"));
+            if (session.IsEditing) return SequenceOperationResult.Failure(new InvalidOperationException("请先完成或取消当前编辑，再导出。"));
+            try { exporter.Export(session.Sequence, session.Path, target, formatId); }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            { return SequenceOperationResult.Failure(error); }
+            return SequenceOperationResult.Success(true);
         }
     }
 }

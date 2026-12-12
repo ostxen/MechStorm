@@ -30,27 +30,14 @@ namespace ActionSequenceEditor.Composition
             this.failed = failed ?? throw new ArgumentNullException(nameof(failed));
         }
 
-        /// <summary>保存失败不能跳过播放，播放或停止回调失败也不能阻断其他窗口。</summary>
+        /// <summary>自动保存的文件错误不打断播放；采样故障由采样器通知播放时钟。</summary>
         public void Tick()
         {
             if (views.Count == 0) return;
-            try
-            {
-                var result = autoSave.Tick(settings.Current.AutoSaveIntervalSeconds);
-                if (result.HasValue && !result.Value.Succeeded) failed(result.Value.Exception);
-            }
-            catch (Exception error) { failed(error); }
-            try
-            {
-                if (playback.Update(clock.PlaybackTime, clock.TimeScale)) views.Repaint();
-            }
-            catch (Exception error)
-            {
-                try { playback.Stop(); }
-                catch (Exception stopError) { failed(stopError); }
-                failed(error);
-            }
-            finally { views.Tick(failed); }
+            var result = autoSave.Tick(settings.Current.AutoSaveIntervalSeconds);
+            if (result.HasValue && !result.Value.Succeeded) failed(result.Value.Exception);
+            if (playback.Update(clock.PlaybackTime, clock.TimeScale)) views.Repaint();
+            views.Tick(failed);
         }
     }
 }

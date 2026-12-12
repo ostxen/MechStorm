@@ -86,7 +86,7 @@ namespace ActionSequenceEditor.Infrastructure
                 if (asset == null) throw new IOException("Unity 未返回文档资源。");
                 RegisterFile(asset);
             }
-            catch (Exception error)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or UnityEngine.UnityException)
             { throw new IOException("文档字节已提交，但 Unity 导入失败。请检查目标，不要重复创建。", error); }
         }
         /// <summary>确认目标可用于创建新文件。</summary>

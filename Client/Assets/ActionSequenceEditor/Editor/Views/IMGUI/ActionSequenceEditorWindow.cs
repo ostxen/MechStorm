@@ -39,11 +39,8 @@ namespace ActionSequenceEditor.Views.IMGUI
         public void Bind(System.Func<object, System.Action, System.Action, Composition.WindowBinding> createBinding)
         {
             OnDisable();
-            try
-            {
-                Binding = createBinding(this, Repaint, OnSequenceChanged);
-                InitializeWindow();
-            }
+            Binding = createBinding(this, Repaint, OnSequenceChanged);
+            try { InitializeWindow(); }
             catch { OnDisable(); throw; }
         }
 
@@ -64,12 +61,7 @@ namespace ActionSequenceEditor.Views.IMGUI
 
         #region Lifecycle
         /// <summary>窗口启用时连接编辑会话。</summary>
-        void OnEnable()
-        {
-            OnDisable();
-            try { Binding = EditorHost.CreateBinding(this, Repaint, OnSequenceChanged); InitializeWindow(); }
-            catch { OnDisable(); throw; }
-        }
+        void OnEnable() => Bind(EditorHost.CreateBinding);
 
         /// <summary>初始化失败也走同一释放路径，不能遗留逐窗更新或属性订阅。</summary>
         private void InitializeWindow()
@@ -88,16 +80,10 @@ namespace ActionSequenceEditor.Views.IMGUI
         void OnDisable()
         {
             var surface = Timeline; Timeline = null;
-            var previous = Binding; Binding = null;
-            try { surface?.Dispose(); }
-            finally
-            {
-                try { previous?.Dispose(); }
-                finally
-                {
-                    _welcomeView = null; toolBar = null;
-                }
-            }
+            using var previous = Binding;
+            Binding = null;
+            _welcomeView = null; toolBar = null;
+            surface?.Dispose();
         }
 
         /// <summary>在编辑器更新时刷新窗口状态。</summary>
@@ -117,14 +103,6 @@ namespace ActionSequenceEditor.Views.IMGUI
         {
             ContentOffset = GUIUtility.GUIToScreenPoint(Vector2.zero) - position.position;
             if (titleContent.text != EditorText.Title) titleContent = new GUIContent(EditorText.Title);
-            try { DrawEditor(); }
-            catch { CancelOwnEdit(); throw; }
-
-        }
-
-        /// <summary>绘制已打开文档的编辑界面。</summary>
-        void DrawEditor()
-        {
             // 关闭/重载已释放表面后，宿主仍可能补发一次GUI事件。
             if (Timeline == null) return;
             if (!Sequence.HasSequence)
@@ -140,9 +118,8 @@ namespace ActionSequenceEditor.Views.IMGUI
 
             Timeline.Draw(new Rect(0, 0, position.width, position.height), () =>
             {
-                GUILayout.BeginArea(new Rect(0, 0, position.width, 40), EditorStyles.helpBox);
-                try { toolBar.OnGUI(new Rect(0, 0, position.width, 40)); }
-                finally { GUILayout.EndArea(); }
+                var bounds = new Rect(0, 0, position.width, 40);
+                using (new GUILayout.AreaScope(bounds, GUIContent.none, EditorStyles.helpBox)) toolBar.OnGUI(bounds);
             });
         }
 

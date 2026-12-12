@@ -153,8 +153,10 @@ namespace ActionSequenceEditor.Composition
         {
             if (disposed) return;
             disposed = true;
-            try { playback.Dispose(); }
-            finally { try { sampler.Dispose(); } finally { selection.Dispose(); session.Dispose(); } }
+            using (session)
+            using (selection)
+            using (sampler)
+                playback.Dispose();
         }
     }
 }

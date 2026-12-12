@@ -46,7 +46,7 @@ namespace ActionSequenceEditor.Infrastructure
         {
             var name = value?.Trim();
             if (string.IsNullOrEmpty(name) || name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0 || name == "." || name == "..")
-                throw new ArgumentException("Invalid document name.", nameof(value));
+                throw new ArgumentException(EditorText.InvalidResourceName);
             return name;
         }
 

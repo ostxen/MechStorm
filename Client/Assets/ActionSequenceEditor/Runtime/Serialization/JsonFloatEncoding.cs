@@ -17,14 +17,10 @@ namespace ActionSequenceEditor.Serialization
         /// <summary>在可往返的文本和单精度数值之间转换。</summary>
         public static float Single(string text, string path)
         {
-            try
-            {
-                var value = float.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
-                if (float.IsNaN(value) || float.IsInfinity(value)) throw new InvalidDataException(path + ": non-finite Single.");
-                return value == 0 && text[0] == '-' ? BitConverter.ToSingle(BitConverter.GetBytes(int.MinValue), 0) : value;
-            }
-            catch (Exception error) when (error is FormatException || error is OverflowException)
-            { throw new InvalidDataException(path + ": numeric overflow or invalid Single."); }
+            if (!float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                throw new InvalidDataException(path + ": numeric overflow or invalid Single.");
+            if (float.IsNaN(value) || float.IsInfinity(value)) throw new InvalidDataException(path + ": non-finite Single.");
+            return value == 0 && text[0] == '-' ? BitConverter.ToSingle(BitConverter.GetBytes(int.MinValue), 0) : value;
         }
     }
 }

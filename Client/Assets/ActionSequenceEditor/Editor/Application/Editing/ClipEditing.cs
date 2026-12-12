@@ -65,18 +65,17 @@ namespace ActionSequenceEditor.Application
         public bool Finish(SequenceEditTransaction token, IEnumerable<ActionClip> candidates)
         {
             RequireToken(token);
-            try
+            using (token)
             {
                 foreach (var clip in candidates)
                 {
                     RequireClip(clip);
                     ClipTimingRules.RequireTiming(clip, clip.StartTime, clip.Length);
-                    if (!clip.FitsSiblingTiming()) { token.Cancel(); return false; }
+                    if (!clip.FitsSiblingTiming()) return false;
                 }
                 token.Commit("Drag timeline clips");
                 return true;
             }
-            catch { if (token.IsActive) token.Cancel(); throw; }
         }
         /// <summary>将片段时长对齐到循环边界。</summary>
         public void MatchLoopLength(ActionClip clip, int loopStep)

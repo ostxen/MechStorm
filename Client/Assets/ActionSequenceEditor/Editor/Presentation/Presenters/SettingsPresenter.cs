@@ -22,9 +22,8 @@ namespace ActionSequenceEditor.Presentation
         {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             this.view = view ?? throw new ArgumentNullException(nameof(view));
+            view.Render(session.Current);
             session.Changed += OnChanged;
-            try { view.Render(session.Current); }
-            catch { session.Changed -= OnChanged; throw; }
         }
 
         /// <summary>显示尚未提交的修改。</summary>
@@ -42,6 +41,7 @@ namespace ActionSequenceEditor.Presentation
             bool? magnetSnapping = null, bool? scrollWheelZooms = null, int? autoSaveIntervalSeconds = null, string defaultSaveDirectory = null)
         {
             ThrowIfDisposed();
+            EditorSettings candidate;
             try
             {
                 var current = draft ?? session.Current;
@@ -49,11 +49,12 @@ namespace ActionSequenceEditor.Presentation
                 var modeChanged = nextMode != current.TimeStepMode;
                 var frameRateValue = frameRate ?? (modeChanged ? nextMode == TimeStepMode.Frames ? 30 : 10 : current.FrameRate);
                 var snapIntervalSecondsValue = snapIntervalSeconds ?? (frameRate.HasValue || modeChanged ? 1f / frameRateValue : current.SnapInterval);
-                Preview(new EditorSettings(nextMode, snapIntervalSecondsValue, frameRateValue, magnetSnapping ?? current.MagnetSnapping,
-                    scrollWheelZooms ?? current.ScrollWheelZooms, autoSaveIntervalSeconds ?? current.AutoSaveIntervalSeconds, defaultSaveDirectory ?? current.DefaultSaveDirectory));
-                return Apply();
+                candidate = new EditorSettings(nextMode, snapIntervalSecondsValue, frameRateValue, magnetSnapping ?? current.MagnetSnapping,
+                    scrollWheelZooms ?? current.ScrollWheelZooms, autoSaveIntervalSeconds ?? current.AutoSaveIntervalSeconds, defaultSaveDirectory ?? current.DefaultSaveDirectory);
             }
-            catch (Exception error) { view.ShowError(error.Message); return SettingsResult.Failure(error.Message); }
+            catch (ArgumentException error) { view.ShowError(error.Message); return SettingsResult.Failure(error.Message); }
+            Preview(candidate);
+            return Apply();
         }
 
         /// <summary>陈旧草稿不能覆盖另一窗口已经提交的偏好。</summary>

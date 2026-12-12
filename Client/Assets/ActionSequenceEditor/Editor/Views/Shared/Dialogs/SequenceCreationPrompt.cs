@@ -16,9 +16,7 @@ namespace ActionSequenceEditor.Views
         public static bool Submit(ISequenceDialogCatalog catalog, Type type, string requestedName, Func<Type, string, bool> tryCreate,
             Func<string, string> chooseNewPath = null, Func<Type, string, bool> confirmCreation = null)
         {
-            string validatedName;
-            try { validatedName = catalog.ValidateName(requestedName); }
-            catch (ArgumentException) { throw new ArgumentException(EditorText.InvalidResourceName); }
+            var validatedName = catalog.ValidateName(requestedName);
             var path = chooseNewPath != null ? chooseNewPath(validatedName)
                 : EditorUtility.SaveFilePanelInProject(EditorText.CreateSequence, validatedName, "json", EditorText.NewPathHint, catalog.DefaultSaveDirectory);
             if (string.IsNullOrEmpty(path)) return false;

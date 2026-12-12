@@ -100,9 +100,8 @@ namespace ActionSequenceEditor.Presentation
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             this.view = view ?? throw new ArgumentNullException(nameof(view));
             interaction = new TimelineInteraction(session, selection, workspace, layout, clips, structure, playhead, settings, view.SetCapture);
+            Refresh();
             session.ContentChanged += OnContentChanged; session.Changed += Refresh; selection.Changed += Refresh;
-            try { Refresh(); }
-            catch { Dispose(); throw; }
         }
         /// <summary>视口尺寸改变后重新计算布局。</summary>
         public void Resize(TimelineSize value) { RequireAlive(); size = value; Refresh(); }
@@ -175,15 +174,10 @@ namespace ActionSequenceEditor.Presentation
         private void Run(Action action)
         {
             RequireAlive();
-            try { action(); view.ShowError(null); }
-            catch (Exception error)
-            {
-                var message = error.Message;
-                try { interaction.Cancel(); }
-                catch (Exception cleanup) { message += "; " + cleanup.Message; }
-                view.ShowError(message);
-            }
-            finally { Refresh(); }
+            try { action(); }
+            catch when (interaction.Captured) { interaction.Cancel(); throw; }
+            view.ShowError(null);
+            Refresh();
         }
         /// <summary>拒绝在对象释放后继续操作。</summary>
         private void RequireAlive() { if (disposed) throw new ObjectDisposedException(nameof(TimelinePresenter)); }
@@ -192,8 +186,8 @@ namespace ActionSequenceEditor.Presentation
         {
             if (disposed) return;
             disposed = true; session.ContentChanged -= OnContentChanged; session.Changed -= Refresh; selection.Changed -= Refresh;
-            try { interaction.Cancel(); }
-            finally { layout.Clear(); HostAction = null; }
+            interaction.Cancel();
+            layout.Clear(); HostAction = null;
         }
     }
 }

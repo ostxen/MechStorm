@@ -19,7 +19,7 @@ namespace ActionSequenceEditor.Serialization
         /// <summary>供读取或编辑的字段集合。</summary>
         private static readonly Dictionary<Type, FieldInfo[]> fields = new Dictionary<Type, FieldInfo[]>();
         /// <summary>报告无法转换的字段路径和原因。</summary>
-        private static InvalidDataException Error(string path, string reason) => new InvalidDataException(path + ": " + reason);
+        private static InvalidDataException Error(string path, string reason, Exception cause = null) => new InvalidDataException(path + ": " + reason, cause);
         /// <summary>供属性面板展示的字段集合。</summary>
         public static FieldInfo[] Fields(Type type)
             => (FieldInfo[])FieldsFor(type).Clone();
@@ -85,7 +85,7 @@ namespace ActionSequenceEditor.Serialization
                 if (context.References == null) throw Error(path, "missing Unity reference resolver.");
                 AssetReference reference;
                 try { reference = context.References.Identify(unity, declaration); }
-                catch { throw Error(path, "Unity reference cannot be persisted."); }
+                catch (InvalidDataException error) { throw Error(path, error.Message, error); }
                 ValidateReference(reference, path);
                 return Map(("$unity", Map(("guid", JsonValue.String(reference.Guid)), ("localFileId", JsonValue.Number(reference.LocalFileId.ToString(Invariant))))));
             }
@@ -148,7 +148,7 @@ namespace ActionSequenceEditor.Serialization
                     var all = Enum.GetValues(type).Cast<object>().Aggregate(0UL, (mask, v) => mask | Convert.ToUInt64(v, Invariant));
                     if ((Convert.ToUInt64(value, Invariant) & ~all) == 0) return;
                 }
-                catch (OverflowException) { }
+                catch (OverflowException error) { throw Error(path, "undefined enum value.", error); }
             }
             throw Error(path, "undefined enum value.");
         }
@@ -192,7 +192,7 @@ namespace ActionSequenceEditor.Serialization
                 if (context.References == null) throw Error(path, "missing Unity reference resolver.");
                 Object resolved;
                 try { resolved = context.References.Resolve(identity, declaration); }
-                catch { throw Error(path, "unresolved Unity reference."); }
+                catch (InvalidDataException error) { throw Error(path, error.Message, error); }
                 if (resolved == null || !declaration.IsInstanceOfType(resolved)) throw Error(path, "missing or incompatible Unity reference.");
                 return () => resolved;
             }
@@ -220,7 +220,7 @@ namespace ActionSequenceEditor.Serialization
                         if (declaration.IsEnum) { number = Enum.ToObject(declaration, number); ValidateEnum(declaration, number, path); }
                     }
                 }
-                catch (Exception error) when (error is FormatException || error is OverflowException) { throw Error(path, "numeric overflow or invalid number."); }
+                catch (Exception error) when (error is FormatException or OverflowException) { throw Error(path, "numeric overflow or invalid number.", error); }
                 return () => number;
             }
             var element = Element(declaration);
@@ -262,9 +262,7 @@ namespace ActionSequenceEditor.Serialization
             var memberPlans = members.Select(f => Prepare(value.Members[f.Name], f.FieldType, context, path + "." + f.Name)).ToArray();
             return () =>
             {
-                object result;
-                try { result = Activator.CreateInstance(type, true); }
-                catch { throw Error(path, "trusted constructor failed for " + SequenceFormatContext.Identity(type)); }
+                var result = Activator.CreateInstance(type, true);
                 for (var i = 0; i < members.Length; i++) members[i].SetValue(result, memberPlans[i]());
                 return result;
             };

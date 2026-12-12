@@ -28,10 +28,7 @@ namespace ActionSequenceEditor.Infrastructure
                 if (assembly.IsDynamic || editorOnly.Contains(name) || name.EndsWith(".Tests", StringComparison.Ordinal)
                     || name.IndexOf(".Verification", StringComparison.Ordinal) >= 0 || name.EndsWith(".Editor", StringComparison.Ordinal)
                     || name.StartsWith("UnityEditor", StringComparison.Ordinal)) continue;
-                Type[] types;
-                try { types = assembly.GetTypes(); }
-                catch (System.Reflection.ReflectionTypeLoadException error) { types = error.Types.Where(t => t != null).ToArray(); }
-                trusted.AddRange(types.Where(t => t.IsSerializable && !t.IsAbstract && !t.ContainsGenericParameters
+                trusted.AddRange(assembly.GetTypes().Where(t => t.IsSerializable && !t.IsAbstract && !t.ContainsGenericParameters
                     && t.Namespace != null && !t.Namespace.StartsWith("System", StringComparison.Ordinal)
                     && !t.Namespace.StartsWith("Unity", StringComparison.Ordinal) && !typeof(Object).IsAssignableFrom(t)));
             }

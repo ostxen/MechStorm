@@ -46,8 +46,8 @@ namespace ActionSequenceEditor
                     var targetPath = EditorUtility.SaveFilePanelInProject(EditorText.Export, getSourceName() + "-Export", catalog.ExportExtension(formatId), EditorText.NewPathHint, catalog.DefaultSaveDirectory);
                     if (ExportTo(formatId, targetPath)) Close();
                 }
-                catch (ExitGUIException) { throw; }
-                catch (Exception exception) { error = exception.Message; }
+                catch (Exception exception) when (exception is ArgumentException or System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException)
+                { error = exception.Message; }
             }
         }
         /// <summary>向指定路径导出副本。</summary>

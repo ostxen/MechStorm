@@ -53,15 +53,12 @@ namespace ActionSequenceEditor
         /// <summary>向相关订阅方分发通知。</summary>
         private void Notify(Func<View, Action> callback)
         {
-            List<Exception> errors = null;
             foreach (var entry in views.ToArray())
             {
                 // 回调可同步关闭其他窗口，旧快照不能重新调用已解除的注册。
                 if (!views.TryGetValue(entry.Key, out var current) || !ReferenceEquals(current, entry.Value)) continue;
-                try { callback(current)?.Invoke(); }
-                catch (Exception error) { (errors ??= new List<Exception>()).Add(error); }
+                callback(current)?.Invoke();
             }
-            if (errors != null) throw new AggregateException("窗口通知失败。", errors);
         }
     }
 }

@@ -46,24 +46,20 @@ namespace ActionSequenceEditor.Infrastructure
             return settings;
         }
         /// <summary>写入指定内容。</summary>
-        public void Write(EditorSettings settings)
+        public void Write(EditorSettings settings) => WriteMargin(settings, margin);
+        /// <summary>轨道列表在时间轴左侧的宽度。</summary>
+        public float TrackListLeftMargin => margin;
+        /// <summary>保存成功后才更新缓存的轨道列表宽度。</summary>
+        public void WriteMargin(EditorSettings settings, float value)
         {
             var data = new Data
             {
                 TimeStepMode = settings.TimeStepMode, SnapInterval = settings.SnapInterval, FrameRate = settings.FrameRate,
                 AutoSaveSeconds = settings.AutoSaveIntervalSeconds, SavePath = settings.DefaultSaveDirectory, ScrollWheelZooms = settings.ScrollWheelZooms,
-                MagnetSnapping = settings.MagnetSnapping, TrackListLeftMargin = margin
+                MagnetSnapping = settings.MagnetSnapping, TrackListLeftMargin = value
             };
             File.WriteAllText(path, JsonUtility.ToJson(data));
-        }
-        /// <summary>轨道列表在时间轴左侧的宽度。</summary>
-        public float TrackListLeftMargin => margin;
-        /// <summary>保存调整后的轨道列表宽度。</summary>
-        public void WriteMargin(EditorSettings settings, float value)
-        {
-            var previous = margin;
-            try { margin = value; Write(settings); }
-            catch { margin = previous; throw; }
+            margin = value;
         }
     }
 }
