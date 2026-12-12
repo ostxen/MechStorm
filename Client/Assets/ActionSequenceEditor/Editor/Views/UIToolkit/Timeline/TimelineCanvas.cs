@@ -49,7 +49,7 @@ namespace ActionSequenceEditor.Views.UIToolkit
             generateVisualContent += context => TimelineRenderer.Body(context, State, contentRect);
             ruler = new VisualElement { name = "timeline-ruler", pickingMode = PickingMode.Ignore };
             ruler.style.position = Position.Absolute; ruler.style.top = 20; ruler.style.right = 0; ruler.style.height = 20;
-            ruler.generateVisualContent += context => TimelineRenderer.Ruler(context, State, ruler.contentRect);
+            ruler.generateVisualContent += context => TimelineRenderer.Ruler(context, State, ruler.contentRect, owner.Playback);
             welcome = new VisualElement { name = "timeline-welcome" }; welcome.style.position = Position.Absolute;
             welcome.style.left = welcome.style.right = welcome.style.top = welcome.style.bottom = 0;
             welcome.style.alignItems = Align.Center; welcome.style.justifyContent = Justify.Center;
@@ -150,6 +150,9 @@ namespace ActionSequenceEditor.Views.UIToolkit
         /// <summary>同步添加分组按钮的位置和可见性。</summary>
         public void SyncAddGroup() => Presenter?.Refresh();
         /// <summary>根据可见时间范围更新刻度尺。</summary>
+        /// <summary>键盘步进与工具栏共用播放控制器。</summary>
+        internal bool Shortcut(KeyCode key) => owner.Sequence.HasSequence && owner.Playback.Shortcut(key);
+
         public void SyncRuler() { ruler.style.left = Left; ruler.MarkDirtyRepaint(); }
         /// <summary>取得片段在视口中的矩形。</summary>
         public Rect ClipRect(IDirectable item, int row)

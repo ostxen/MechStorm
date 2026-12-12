@@ -1,12 +1,13 @@
 using ActionSequenceEditor.Infrastructure;
 using System;
+using System.Linq;
 using ActionSequenceEditor.Application;
 using ActionSequenceEditor.Presentation;
 
 namespace ActionSequenceEditor.Composition
 {
-    /// <summary>唯一共享对象的创建与销毁归组合根；不向使用方提供服务查询。</summary>
-    public sealed class EditorCompositionRoot : IDisposable
+    /// <summary>负责编辑器共享服务的装配与生命周期管理，不向使用方提供服务查询。</summary>
+    public sealed class EditorComposition : IDisposable
     {
         /// <summary>当前编辑的序列会话。</summary>
         private readonly SequenceSession session;
@@ -40,8 +41,8 @@ namespace ActionSequenceEditor.Composition
         private readonly SequenceNavigation navigation;
         /// <summary>是否已释放此实例。</summary>
         private bool disposed;
-        /// <summary>用当前编辑的序列会话和序列文档的读写入口初始化 EditorCompositionRoot。</summary>
-        public EditorCompositionRoot(SequenceSession session, SequenceFileRepository repository = null)
+        /// <summary>用当前编辑的序列会话和序列文档的读写入口初始化 EditorComposition。</summary>
+        public EditorComposition(SequenceSession session, SequenceFileRepository repository = null)
         {
             this.session = session ?? throw new ArgumentNullException(nameof(session));
             repository ??= new SequenceFileRepository();
@@ -60,16 +61,70 @@ namespace ActionSequenceEditor.Composition
         public WindowBinding CreateBinding(object owner, Action repaint, Action changed, EditorViewRegistry views,
             SettingsSession settings, Func<bool, string> chooseSavePath = null)
         {
-            if (disposed) throw new ObjectDisposedException(nameof(EditorCompositionRoot));
+            if (disposed) throw new ObjectDisposedException(nameof(EditorComposition));
             var dialogs = (owner as Views.IEditorDialogHost)?.Dialogs ?? new Views.IMGUI.EditorDialogAdapter();
             var sequencePresenter = CreateSequencePresenter(chooseSavePath, dialogs, () => settings.Current.DefaultSaveDirectory);
+            var transport = PlaybackComposition.Create(playback, sampler, clock, settings);
+            Type sourceType = null;
+            ISequenceFrameSource source = null;
+            transport.FrameSource = () =>
+            {
+                var type = session.Sequence?.GetType();
+                if (sourceType != type)
+                {
+                    sourceType = type;
+                    source = type == null ? null : SequenceFactory.FindPreset(type) as ISequenceFrameSource;
+                }
+                return source?.GetFrames(session.Sequence, sampler.CurrentTime);
+            };
+            transport.ShowFrames = settings.Current.TimeStepMode == TimeStepMode.Frames;
+            transport.DefaultRate = () => settings.Current.FrameRate;
             return new WindowBinding(owner, repaint, changed, views, sequencePresenter,
-                PlaybackComposition.Create(playback, sampler, clock, settings), CreateProperties(settings), settings,
-                new SequenceViewContext(new SequenceViewSnapshotBuilder(() => session.Sequence, () => sampler.CurrentTime).Capture),
+                transport, CreateProperties(settings), settings,
+                CreateExtensions(views),
                 () => navigation.Source != null ? navigation.Source.name : string.Empty, () => autoSave.LastSaved,
                 (workspace, view) => TimelineComposition.Create(session, selection, structure, nodes, clipboardEditing, clips, clipboard,
                     sampler, workspace, view, settings, sequencePresenter, dialogs),
                 items => selection.Set(items, false), () => playback.Stop());
+        }
+        /// <summary>预览定位与时间轴共用采样器；点标记复用结构编辑的锁、所属和撤销检查。</summary>
+        private SequenceViewContext CreateExtensions(EditorViewRegistry views)
+        {
+            bool Available() => !disposed && views.Count > 0 && session.Sequence != null;
+            var snapshots = new SequenceViewSnapshotBuilder(() => Available() ? session.Sequence : null, () => sampler.CurrentTime);
+            void Seek(float time)
+            {
+                if (!Available() || !float.IsFinite(time)) return;
+                if (playback.IsPlaying) playback.SetPaused(true);
+                sampler.Sample(time);
+                views.Repaint();
+            }
+            string AddPoint(Type trackType, Type pointType, float time)
+            {
+                if (!Available()) return "没有打开的文档。";
+                if (session.IsEditing) return "请先完成当前编辑。";
+                var tracks = session.Sequence.AllTracks.Where(t => t.GetType() == trackType).ToArray();
+                if (tracks.Length == 0) return "请先添加目标轨道。";
+                var selected = selection.Items.Select(item => item is Model.ActionClip clip ? clip.Parent : item)
+                    .OfType<Model.ActionTrack>().Where(t => t.GetType() == trackType).Distinct().ToArray();
+                if (selected.Length > 1) return "请选择一条目标轨道。";
+                var track = selected.FirstOrDefault();
+                if (track == null)
+                {
+                    var enabled = tracks.Where(t => t.IsActive).ToArray();
+                    if (enabled.Length != 1) return "请先在时间轴上选中一条启用的目标轨道。";
+                    track = enabled[0];
+                }
+                if (!track.IsActive) return "选中的轨道已停用。";
+                if (track.Clips.Any(c => c.GetType() == pointType && c.StartTime == time)) return "该位置已有相同标记。";
+                var operation = structure.CreateOperation(track, pointType, time);
+                if (!operation.CanExecute(out var reason)) return reason;
+                operation.Execute();
+                Seek(time);
+                return null;
+            }
+            return new SequenceViewContext(snapshots.Capture, Seek, AddPoint,
+                () => (Available() ? session.Version : -1, sampler.CurrentTime, session.IsEditing));
         }
         /// <summary>装配当前窗口的序列命令。</summary>
         public SequencePresenter CreateSequencePresenter(Func<bool, string> chooseSavePath = null, Views.IEditorDialogs dialogs = null, Func<string> saveDirectory = null) => SequencePresenterComposition.Create(

@@ -31,13 +31,19 @@ namespace ActionSequenceEditor.Views.UIToolkit
             root.SetEnabled(!value.Locked);
             var extension = extensions(value.Type);
             if (extension != null) { extension.Populate(root, value, presenter, refresh); return; }
+            PopulateCommon(root, value, refresh);
+            DrawFields(root, value.Fields, refresh, 0);
+        }
+
+        /// <summary>自定义片段面板复用内置标题和时间控件，不再次分派扩展。</summary>
+        public void PopulateCommon(VisualElement root, PropertyTargetState value, Action refresh)
+        {
             var title = new Label(value.Title);
             title.style.fontSize = 18; title.style.unityFontStyleAndWeight = FontStyle.Bold; title.style.backgroundColor = new Color(0, 0, 0, .2f); root.Add(title);
             var description = value.Description;
             if (!string.IsNullOrEmpty(description)) root.Add(new HelpBox(description, HelpBoxMessageType.None));
             if (value.CanRename) Add(root, "Name", value.Name, next => { presenter.Rename(value.Id, next); refresh(); });
             if (value.Clip != null) DrawClipControls(root, value.Id, value.Clip, refresh);
-            DrawFields(root, value.Fields, refresh, 0);
         }
 
         /// <summary>创建属性区域的分组容器。</summary>

@@ -44,11 +44,11 @@ namespace ActionSequenceEditor.Views.IMGUI
             {
                 _customToolBarButtonStyle = new GUIStyle(EditorStyles.toolbarButton)
                 {
-                    fixedHeight = Styles.PlayControlHeight
+                    fixedHeight = 20
                 };
             }
 
-            var rect = new Rect(0, 0, Workspace.LeftWidth, Styles.PlayControlHeight);
+            var rect = new Rect(0, 0, Workspace.LeftWidth, 20);
             GUILayout.BeginArea(rect);
 
             _buttonWidth = rect.width / 8;
@@ -102,6 +102,14 @@ namespace ActionSequenceEditor.Views.IMGUI
 
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
+            var grid = Playback.Frames;
+            var frame = grid.FrameAt(Playback.Time);
+            EditorGUI.BeginChangeCheck();
+            var input = EditorGUI.DelayedIntField(new Rect(3, 21, 44, 18), frame);
+            if (EditorGUI.EndChangeCheck()) Playback.SeekFrame(input);
+            GUI.Label(new Rect(50, 20, rect.width - 93, 20), $"/ {grid.Last}   {Playback.Time:F6} s", EditorStyles.miniLabel);
+            if (GUI.Button(new Rect(rect.width - 41, 20, 40, 20), Playback.ShowFrames ? "帧" : "秒", EditorStyles.toolbarDropDown))
+                Playback.ShowFrames = !Playback.ShowFrames;
         }
 
         /// <summary>绘制可点击的工具栏按钮。</summary>
@@ -134,7 +142,7 @@ namespace ActionSequenceEditor.Views.IMGUI
                 Position.height - Styles.ToolBarHeight);
 
             GUILayout.BeginArea(_toolBarRect);
-            sequenceToolBar.OnGUI();
+            sequenceToolBar.OnGUI(_toolBarRect.width);
             GUILayout.EndArea();
 
 

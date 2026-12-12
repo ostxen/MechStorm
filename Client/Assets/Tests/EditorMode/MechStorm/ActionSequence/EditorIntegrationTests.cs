@@ -228,8 +228,8 @@ namespace MechStorm.ActionSequence.Tests
             var repo = new SequenceFileRepository();
             var catalog = new SequenceDialogCatalog();
             var session = SequenceComposition.Create(repo);
-            using var host = new EditorCompositionRoot(session, repo);
-            var presenter = host.CreateSequencePresenter();
+            using var composition = new EditorComposition(session, repo);
+            var presenter = composition.CreateSequencePresenter();
             var lifecycle = SequenceComposition.Lifecycle(session, repo);
             AssetDatabase.CreateFolder("Assets", Path.GetFileName(folder));
             try

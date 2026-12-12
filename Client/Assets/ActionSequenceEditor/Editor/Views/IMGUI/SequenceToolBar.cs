@@ -12,15 +12,15 @@ namespace ActionSequenceEditor.Views.IMGUI
         /// <summary>用将窗口与共享会话连接的绑定初始化 SequenceToolBar。</summary>
         public SequenceToolBar(WindowBinding binding) { this.binding = binding; }
         /// <summary>绘制当前 IMGUI 界面并处理输入。</summary>
-        public void OnGUI()
+        public void OnGUI(float width = 600)
         {
             GUILayout.BeginHorizontal(EditorStyles.toolbar);
 
-            DrawSourcePicker();
+            DrawSourcePicker(width);
             DrawToolBarExtension();
             GUILayout.FlexibleSpace();
 
-            DrawToolBarRight();
+            DrawToolBarRight(width);
 
             GUILayout.EndHorizontal();
         }
@@ -30,17 +30,30 @@ namespace ActionSequenceEditor.Views.IMGUI
         {
             if (!binding.Sequence.HasSequence) return;
             var toolBarExtension = CustomViewFactory.CreateIMGUIToolBar(binding.Sequence.SequenceType);
-            toolBarExtension?.OnGUI(binding.Extensions);
+            if (toolBarExtension == null) return;
+            GUILayout.Space(5);
+            var line = GUILayoutUtility.GetRect(1, 18, GUILayout.Width(1));
+            EditorGUI.DrawRect(new Rect(line.x, line.y + 3, 1, 13), new Color(0, 0, 0, .45f));
+            GUILayout.Space(5);
+            toolBarExtension.OnGUI(binding.Extensions);
         }
 
         /// <summary>绘制切换来源文档的控件。</summary>
-        private void DrawSourcePicker()
+        private void DrawSourcePicker(float available)
         {
-            var sourceName = binding.SourceName;
-            var size = GUI.skin.label.CalcSize(new GUIContent(sourceName));
-            var width = size.x + 8;
-            if (width < 80) width = 80;
-            if (GUILayout.Button($"[{sourceName}]", EditorStyles.toolbarDropDown, GUILayout.Width(width)))
+            var content = new GUIContent(binding.DocumentLabel, EditorGUIUtility.IconContent("TextAsset Icon").image, binding.DocumentTooltip);
+            var style = EditorStyles.toolbarDropDown;
+            var mark = binding.DocumentDirty ? " *" : "";
+            var width = Mathf.Clamp(style.CalcSize(content).x + 24, 200, 320);
+            width = Mathf.Min(width, Mathf.Max(54, available - (available >= 680 ? 350 : 184)));
+            var name = content.text;
+            content.text = name + mark;
+            while (name.Length > 0 && style.CalcSize(content).x + 6 > width)
+            {
+                name = name.Substring(0, name.Length - 1);
+                content.text = name + "…" + mark;
+            }
+            if (GUILayout.Button(content, style, GUILayout.Width(width)))
             {
                 EditorApplication.delayCall += () =>
                 {
@@ -51,13 +64,13 @@ namespace ActionSequenceEditor.Views.IMGUI
 
 
         /// <summary>绘制工具栏右侧的操作入口。</summary>
-        private void DrawToolBarRight()
+        private void DrawToolBarRight(float width)
         {
             var color = GUI.color;
             try
             {
                 GUI.color = Color.white.WithAlpha(0.3f);
-                GUILayout.Label(string.Format(EditorText.ToolBarLastSaveTime, binding.LastSave.ToString("HH:mm:ss")), EditorStyles.miniLabel);
+                if (width >= 680) GUILayout.Label(string.Format(EditorText.ToolBarLastSaveTime, binding.LastSave.ToString("HH:mm:ss")), EditorStyles.miniLabel);
             }
             finally { GUI.color = color; }
 

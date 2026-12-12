@@ -66,7 +66,7 @@ namespace ActionSequenceEditor.Views.IMGUI
             void Cursor(float time, Color color)
             { var x = X(state, time); if (x >= state.ContentLeft) EditorGUI.DrawRect(new Rect(x, 0, 1, state.Size.Height), color); }
             Cursor(state.Duration, Styles.EndPointerColor);
-            if (state.Playing) Cursor(state.Playhead, Color.white);
+            Cursor(state.Playhead, Color.white);
             if (state.RangeEnabled) { Cursor(state.RangeStart, Color.white); Cursor(state.RangeEnd, Color.white); }
             if (state.Marquee.HasValue) EditorGUI.DrawRect(Rect(state.Marquee.Value), new Color(.3f, .6f, 1, .25f));
         }
@@ -78,22 +78,22 @@ namespace ActionSequenceEditor.Views.IMGUI
         /// <summary>可供选择的时间步长。</summary>
         private static readonly float[] Steps = { .01f, .1f, .5f, 1, 5, 10, 50, 100, 500, 1000, 5000, 10000, 50000, 100000, 250000, 500000 };
         /// <summary>绘制时间刻度尺。</summary>
-        public static void Ruler(TimelineRenderState state)
+        public static void Ruler(TimelineRenderState state, ActionSequenceEditor.Presentation.PlaybackPresenter playback)
         {
-            var scale = Scale(state); var index = Array.FindIndex(Steps, value => value * scale > 50);
-            var step = index < 0 ? 1000000 : Steps[index]; var minor = index > 0 ? Steps[index - 1] : .01f;
+            var scale = Scale(state);
+            var (origin, step, minor, rate) = playback.Ruler(scale, Steps);
             var left = state.ContentLeft;
             EditorGUI.DrawRect(new Rect(left, 36, Mathf.Clamp(X(state, state.Duration) - left, 0, state.Size.Width - left), 4), Styles.TimeStepRectColor);
-            if (minor * scale > 6) for (var time = Mathf.Ceil(state.Minimum / minor) * minor; time <= state.Maximum; time += minor)
+            if (minor * scale > 6) for (var time = origin + Mathf.Ceil((state.Minimum - origin) / minor) * minor; time <= state.Maximum; time += minor)
             { var x = X(state, time); if (x >= left) EditorGUI.DrawRect(new Rect(x, 36, 1, 4), Color.white); }
-            for (var time = Mathf.Ceil(state.Minimum / step) * step; time <= state.Maximum; time += step)
+            for (var time = origin + Mathf.Ceil((state.Minimum - origin) / step) * step; time <= state.Maximum; time += step)
             {
                 var x = X(state, time); if (x < left) continue;
-                GUI.Label(new Rect(x, 20, 70, 18), (Mathf.Round(time * 10) / 10).ToString("0.00"));
+                GUI.Label(new Rect(x, 20, 70, 18), playback.ShowFrames ? Mathf.RoundToInt((time - origin) * rate).ToString() : time.ToString("0.00"));
                 EditorGUI.DrawRect(new Rect(x, 28, 1, 12), Color.white);
             }
             EditorGUI.DrawRect(new Rect(X(state, state.Duration) - 2, 20, 5, 20), Styles.EndPointerColor);
-            if (state.Playing) DrawTexture(new Rect(X(state, state.Playhead) - 5, 20, 11, 20), Styles.TimelineTimeCursorIcon, Color.white);
+            if (X(state, state.Playhead) >= left) DrawTexture(new Rect(X(state, state.Playhead) - 5, 20, 11, 20), Styles.TimelineTimeCursorIcon, Color.white);
             if (state.RangeEnabled)
             {
                 DrawTexture(new Rect(X(state, state.RangeStart) - Styles.TimelineStartPlaybackIcon.width, 20, Styles.TimelineStartPlaybackIcon.width, Styles.TimelineStartPlaybackIcon.height), Styles.TimelineStartPlaybackIcon, Color.white);

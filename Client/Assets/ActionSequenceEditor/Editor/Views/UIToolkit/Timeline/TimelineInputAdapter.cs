@@ -118,6 +118,10 @@ namespace ActionSequenceEditor.Views.UIToolkit
         {
             for (var item = e.target as VisualElement; item != null; item = item.parent)
                 if (item.ClassListContains("unity-base-text-field")) return;
+            if (pointer < 0 && !e.ctrlKey && !e.commandKey && !e.shiftKey && !e.altKey && canvas.Shortcut(e.keyCode))
+            {
+                e.PreventDefault(); e.StopImmediatePropagation(); return;
+            }
             TimelineKey? key = e.keyCode == KeyCode.Escape ? TimelineKey.Escape : e.keyCode == KeyCode.Delete ? TimelineKey.Delete : (TimelineKey?)null;
             if (e.ctrlKey || e.commandKey)
                 switch (e.keyCode)

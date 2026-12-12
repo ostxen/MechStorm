@@ -1,0 +1,6 @@
+{
+    "name": "ActionSequenceEditor.AnimationPreview.Editor",
+    "references": ["ActionSequenceEditor.Editor", "ActionSequenceEditor.Runtime"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

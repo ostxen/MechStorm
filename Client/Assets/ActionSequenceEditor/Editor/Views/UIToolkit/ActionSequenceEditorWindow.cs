@@ -64,7 +64,7 @@ namespace ActionSequenceEditor.Views.UIToolkit
         private void OnEnable()
         {
             OnDisable();
-            try { binding = ActionSequenceEditorHost.CreateBinding(this, Repaint, Refresh); InitializeWindow(); }
+            try { binding = EditorHost.CreateBinding(this, Repaint, Refresh); InitializeWindow(); }
             catch { OnDisable(); throw; }
         }
         /// <summary>创建Inspector代理失败时仍释放本窗口已经取得的绑定。</summary>

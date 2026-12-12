@@ -67,7 +67,7 @@ namespace ActionSequenceEditor.Views.IMGUI
         void OnEnable()
         {
             OnDisable();
-            try { Binding = ActionSequenceEditorHost.CreateBinding(this, Repaint, OnSequenceChanged); InitializeWindow(); }
+            try { Binding = EditorHost.CreateBinding(this, Repaint, OnSequenceChanged); InitializeWindow(); }
             catch { OnDisable(); throw; }
         }
 

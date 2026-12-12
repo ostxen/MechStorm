@@ -17,6 +17,8 @@ namespace ActionSequenceEditor.Presentation
         private readonly ISequenceNavigation navigation;
         /// <summary>当前文档是否有未保存的修改。</summary>
         public bool Dirty => session.IsDirty;
+        /// <summary>提供文档路径，资源尚未导入时也能显示正确文件名。</summary>
+        internal string DocumentPath => session.Path;
         /// <summary>当前是否已载入序列。</summary>
         public bool HasSequence => session.Sequence != null;
         /// <summary>当前序列的实际类型。</summary>

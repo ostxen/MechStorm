@@ -176,6 +176,12 @@ namespace ActionSequenceEditor.Presentation
             if (clip == null) throw new InvalidOperationException("时间编辑目标已失效。");
             Timing(clip, start, end);
         }
+        /// <summary>源资源长度不按编辑器吸附间隔取整。</summary>
+        public bool MatchSourceLength(PropertyFieldId id, float length)
+        {
+            var clip = ResolveInput(id).Read() as ActionClip;
+            return clip != null && clips.MatchSourceLength(clip, length);
+        }
         /// <summary>调整片段的淡入和淡出。</summary>
         public void Blend(PropertyFieldId id, bool incoming, float value)
         {

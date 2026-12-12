@@ -60,7 +60,7 @@ namespace ActionSequenceEditor.Views.UIToolkit
             Line(painter, new Vector2(state.ContentLeft - 7, 0), new Vector2(state.ContentLeft - 7, bounds.height), Color.gray);
             void Cursor(float time, Color color)
             { var x = X(state, time); if (x >= state.ContentLeft) Line(painter, new Vector2(x, 0), new Vector2(x, bounds.height), color); }
-            if (state.Playing) Cursor(state.Playhead, Color.white);
+            Cursor(state.Playhead, Color.white);
             Cursor(state.Duration, Styles.EndPointerColor);
             if (state.RangeEnabled) { Cursor(state.RangeStart, Color.white); Cursor(state.RangeEnd, Color.white); }
             if (state.Marquee.HasValue) Fill(painter, Rect(state.Marquee.Value), new Color(.3f, .6f, 1, .25f));
@@ -73,24 +73,24 @@ namespace ActionSequenceEditor.Views.UIToolkit
         /// <summary>可供选择的时间步长。</summary>
         private static readonly float[] Steps = { .01f, .1f, .5f, 1, 5, 10, 50, 100, 500, 1000, 5000, 10000, 50000, 100000, 250000, 500000 };
         /// <summary>绘制时间刻度尺。</summary>
-        public static void Ruler(MeshGenerationContext context, TimelineRenderState state, Rect bounds)
+        public static void Ruler(MeshGenerationContext context, TimelineRenderState state, Rect bounds, ActionSequenceEditor.Presentation.PlaybackPresenter playback)
         {
             var painter = context.painter2D; Fill(painter, bounds, new Color(.22f, .22f, .22f));
             if (state == null || !state.HasSequence) return;
-            var scale = Scale(state); var index = Array.FindIndex(Steps, step => step * scale > 50);
-            var step = index < 0 ? 1000000 : Steps[index]; var minor = index > 0 ? Steps[index - 1] : .01f;
+            var scale = Scale(state);
+            var (origin, step, minor, rate) = playback.Ruler(scale, Steps);
             float At(float time) => X(state, time) - state.ContentLeft;
             Fill(painter, new Rect(0, 16, Mathf.Clamp(At(state.Duration), 0, bounds.width), 4), Styles.TimeStepRectColor);
-            if (minor * scale > 6) for (var time = Mathf.Ceil(state.Minimum / minor) * minor; time <= state.Maximum; time += minor)
+            if (minor * scale > 6) for (var time = origin + Mathf.Ceil((state.Minimum - origin) / minor) * minor; time <= state.Maximum; time += minor)
                 Line(painter, new Vector2(At(time), 16), new Vector2(At(time), 20), Color.white);
-            for (var time = Mathf.Ceil(state.Minimum / step) * step; time <= state.Maximum; time += step)
+            for (var time = origin + Mathf.Ceil((state.Minimum - origin) / step) * step; time <= state.Maximum; time += step)
             {
                 var x = At(time); if (x < 0) continue;
-                context.DrawText((Mathf.Round(time * 10) / 10).ToString("0.00"), new Vector2(x, 0), 12, Color.white);
+                context.DrawText(playback.ShowFrames ? Mathf.RoundToInt((time - origin) * rate).ToString() : time.ToString("0.00"), new Vector2(x, 0), 12, Color.white);
                 Line(painter, new Vector2(x, 8), new Vector2(x, 20), Color.white);
             }
             Fill(painter, new Rect(At(state.Duration) - 2, 0, 5, 20), Styles.EndPointerColor);
-            if (state.Playing) Texture(context, new Rect(At(state.Playhead) - 5, 0, 11, 20), Styles.TimelineTimeCursorIcon, Color.white);
+            if (At(state.Playhead) >= 0) Texture(context, new Rect(At(state.Playhead) - 5, 0, 11, 20), Styles.TimelineTimeCursorIcon, Color.white);
             if (!state.RangeEnabled) return;
             Texture(context, new Rect(At(state.RangeStart) - Styles.TimelineStartPlaybackIcon.width, 0, Styles.TimelineStartPlaybackIcon.width, Styles.TimelineStartPlaybackIcon.height), Styles.TimelineStartPlaybackIcon, Color.white);
             Texture(context, new Rect(At(state.RangeEnd), 0, Styles.TimelineEndPlaybackIcon.width, Styles.TimelineEndPlaybackIcon.height), Styles.TimelineEndPlaybackIcon, Color.white);

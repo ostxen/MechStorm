@@ -19,6 +19,15 @@ namespace ActionSequenceEditor.Application
             RequirePropertyEdit(clip);
             session.Edit("Edit clip timing", () => ClipTimingRules.ApplyPropertyTiming(clip, start, end, snapInterval));
         }
+        /// <summary>精确匹配源时长，不能覆盖相邻片段。</summary>
+        public bool MatchSourceLength(ActionClip clip, float length)
+        {
+            RequirePropertyEdit(clip);
+            if (clip is PointClip || !clip.CanScale() || !float.IsFinite(length) || length <= 0 ||
+                !clip.FitsSiblingTiming(clip.StartTime, clip.StartTime + length)) return false;
+            session.Edit("Match source length", () => ClipTimingRules.ApplyTiming(clip, clip.StartTime, length));
+            return true;
+        }
         /// <summary>修改片段淡入淡出的时长。</summary>
         public void SetBlend(ActionClip clip, bool isBlendIn, float duration)
         {

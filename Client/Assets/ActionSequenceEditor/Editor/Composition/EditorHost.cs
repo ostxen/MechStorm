@@ -9,10 +9,10 @@ namespace ActionSequenceEditor
 {
     /// <summary>组合根拥有唯一作者会话和Editor更新，窗口只在建立绑定时取得显式依赖。</summary>
     [InitializeOnLoad]
-    public static class ActionSequenceEditorHost
+    public static class EditorHost
     {
         /// <summary>装配共享编辑服务的入口。</summary>
-        private static readonly EditorCompositionRoot composition = new (SequenceComposition.Create());
+        private static readonly EditorComposition composition = new (SequenceComposition.Create());
         /// <summary>已绑定的编辑器视图。</summary>
         private static readonly EditorViewRegistry views = new EditorViewRegistry();
         /// <summary>当前编辑器偏好设置。</summary>
@@ -24,8 +24,8 @@ namespace ActionSequenceEditor
         private static InspectorSelectionTarget inspectorPreview;
         /// <summary>驱动共享编辑状态更新的对象。</summary>
         private static readonly EditorUpdateDriver driver;
-        /// <summary>初始化 ActionSequenceEditorHost 所需的状态。</summary>
-        static ActionSequenceEditorHost()
+        /// <summary>初始化 EditorHost 所需的状态。</summary>
+        static EditorHost()
         {
             driver = composition.CreateDriver(views, settings, Debug.LogException);
             composition.ConnectInspector(ShowInspector);

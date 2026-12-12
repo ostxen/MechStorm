@@ -42,6 +42,24 @@ namespace ActionSequenceEditor.Composition
         public string SettingsError { get; private set; }
         /// <summary>当前文档的显示名称。</summary>
         public string SourceName => getSourceName();
+        /// <summary>复用窗口在文档变化时计算的状态，避免 IMGUI 每次重绘都序列化文档。</summary>
+        public bool DocumentDirty => owner is UnityEditor.EditorWindow window ? window.hasUnsavedChanges : Sequence.Dirty;
+        /// <summary>有路径时即使文件名恰好等于类型名，也必须按文件名区分文档。</summary>
+        public string DocumentLabel
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(Sequence.DocumentPath)) return System.IO.Path.GetFileNameWithoutExtension(Sequence.DocumentPath);
+                var name = SourceName;
+                var type = Sequence.SequenceType;
+                if (type == null || !string.IsNullOrEmpty(name)) return name;
+                return (Attribute.GetCustomAttribute(type, typeof(NameAttribute)) as NameAttribute)?.name ?? type.Name;
+            }
+        }
+        /// <summary>未落盘的文档没有可展示的资源路径。</summary>
+        public string DocumentTooltip => string.IsNullOrEmpty(Sequence.DocumentPath)
+            ? DocumentLabel + "\n" + EditorText.OpenSequenceTooltip
+            : System.IO.Path.GetFileName(Sequence.DocumentPath) + "\n" + Sequence.DocumentPath + "\n" + EditorText.OpenSequenceTooltip;
         /// <summary>最近一次保存的显示时间。</summary>
         public DateTime LastSave => lastSave();
         /// <summary>用当前绑定或手势所属的对象和请求窗口重新绘制初始化 WindowBinding。</summary>

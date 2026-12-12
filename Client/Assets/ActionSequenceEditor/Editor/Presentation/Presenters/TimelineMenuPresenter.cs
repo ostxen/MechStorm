@@ -93,8 +93,11 @@ namespace ActionSequenceEditor.Presentation
                 var command = structure.CreateOperation(parent, choice.Type, time);
                 // 不显示不适用的业务类型；当前锁定或唯一冲突则保留禁用项。
                 if (!StructureRules.AllowsParent(choice.Type, parent.GetType())) continue;
-                yield return new TimelineMenuEntry(prefix + (string.IsNullOrEmpty(choice.Category) ? "" : choice.Category + "/") + choice.Name,
-                    command.CanExecute(out _), () =>
+                var enabled = command.CanExecute(out var reason);
+                var name = choice.Name == "Default Group" ? "分组" : choice.Name;
+                if (!enabled) name += "（" + (reason == "目标已存在唯一类型。" ? "已存在" : reason) + "）";
+                yield return new TimelineMenuEntry(prefix + (string.IsNullOrEmpty(choice.Category) ? "" : choice.Category + "/") + name,
+                    enabled, () =>
                     {
                         var created = structure.Create(parent, choice.Type, time);
                         selection.Set(new[] { created }, true);

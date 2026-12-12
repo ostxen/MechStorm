@@ -11,6 +11,8 @@ namespace ActionSequenceEditor.Views.IMGUI
     {
         /// <summary>此视图所属的窗口。</summary>
         private readonly EditorWindow window;
+        /// <summary>刻度与快捷键使用宿主的播放头。</summary>
+        private readonly ActionSequenceEditor.Presentation.PlaybackPresenter playback;
         /// <summary>本视图使用的控件集合。</summary>
         private readonly TimelineControls controls;
         /// <summary>把原生输入转成时间轴操作的适配器。</summary>
@@ -27,6 +29,7 @@ namespace ActionSequenceEditor.Views.IMGUI
         public TimelineSurface(EditorWindow window, Composition.WindowBinding binding, TimelineWorkspace workspace)
         {
             this.window = window;
+            playback = binding.Playback;
             Presenter = binding.CreateTimeline(workspace, this);
             controls = new TimelineControls(Presenter);
             input = new TimelineInputAdapter(Presenter, controls);
@@ -53,10 +56,13 @@ namespace ActionSequenceEditor.Views.IMGUI
             GUILayout.BeginArea(body);
             try { TimelineRenderer.Body(State); controls.DrawHeaders(); }
             finally { GUILayout.EndArea(); }
-            TimelineRenderer.Ruler(State);
+            TimelineRenderer.Ruler(State, playback);
             controls.DrawFooter(bounds);
             controls.DrawScroll(body);
-            input.Handle(Event.current, body);
+            var e = Event.current;
+            if (e.type == EventType.KeyDown && !EditorGUIUtility.editingTextField && GUIUtility.hotControl == 0
+                && !e.control && !e.command && !e.shift && !e.alt && playback.Shortcut(e.keyCode)) e.Use();
+            input.Handle(e, body);
             TimelineRenderer.Insertion(State.Insertion, body.y);
             if (State.ResizeCursor) EditorGUIUtility.AddCursorRect(body, MouseCursor.ResizeHorizontal);
             if (!string.IsNullOrEmpty(Error)) GUI.Label(new Rect(0, bounds.height - 36, bounds.width, 20), Error);
