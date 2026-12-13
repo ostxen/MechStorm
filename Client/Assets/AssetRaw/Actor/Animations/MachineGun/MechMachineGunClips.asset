@@ -13,19 +13,39 @@ MonoBehaviour:
   m_Name: MechMachineGunClips
   m_EditorClassIdentifier: 
   _entries:
-  - _animationKey: MachineGun.Idle
+  - _animationId: MachineGun.Idle
     _clip: {fileID: 7400000, guid: b724104cc4848424ab807f1709cfd85a, type: 2}
-    _wrapMode: 2
-    _layer: 0
-  - _animationKey: MachineGun.Walk
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: MachineGun.Walk
     _clip: {fileID: 7400000, guid: 4e91170a57e529543be7ade92082387e, type: 2}
-    _wrapMode: 2
-    _layer: 0
-  - _animationKey: MachineGun.Fire
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: MachineGun.Fire
     _clip: {fileID: 7400000, guid: a504c2920cd7c4f4f9e460202b2d9a31, type: 2}
-    _wrapMode: 2
-    _layer: 0
-  - _animationKey: MachineGun.Reload
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: MachineGun.Reload
     _clip: {fileID: 7400000, guid: c424a0724e9ed104fb45b75030c773e9, type: 2}
-    _wrapMode: 1
-    _layer: 0
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []

@@ -13,23 +13,54 @@ MonoBehaviour:
   m_Name: MechCommonClips
   m_EditorClassIdentifier: 
   _entries:
-  - _animationKey: Common.Idle
+  - _animationId: Common.Idle
     _clip: {fileID: 7400000, guid: daec39a8fa6b41e4db7f8ebd79378e96, type: 2}
-    _wrapMode: 2
-    _layer: 0
-  - _animationKey: Common.Walk
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.2
+      FadeCurve: 1
+      TransitionRules:
+      - _fromId: Common.Run
+        FadeDuration: 0.25
+        FadeCurve: 1
+  - _animationId: Common.Walk
     _clip: {fileID: 7400000, guid: 6616826fb1fba85499eba72f29092271, type: 2}
-    _wrapMode: 2
-    _layer: 0
-  - _animationKey: Common.Run
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.18
+      FadeCurve: 1
+      TransitionRules: []
+  - _animationId: Common.Run
     _clip: {fileID: 7400000, guid: e4e95f04625803846b2d4a6f61d73d15, type: 2}
-    _wrapMode: 2
-    _layer: 0
-  - _animationKey: Common.Hit
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.15
+      FadeCurve: 1
+      TransitionRules:
+      - _fromId: Common.Walk
+        FadeDuration: 0.1
+        FadeCurve: 1
+  - _animationId: Common.Hit
     _clip: {fileID: 7400000, guid: fe3ae84bede054e4682affa7c925c591, type: 2}
-    _wrapMode: 1
-    _layer: 0
-  - _animationKey: Common.Death
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.05
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Common.Death
     _clip: {fileID: 7400000, guid: 0c5bc8e037076e14b9b2433517a670b4, type: 2}
-    _wrapMode: 1
-    _layer: 0
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []

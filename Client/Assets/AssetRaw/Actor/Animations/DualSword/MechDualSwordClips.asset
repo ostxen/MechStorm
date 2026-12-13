@@ -13,11 +13,21 @@ MonoBehaviour:
   m_Name: MechDualSwordClips
   m_EditorClassIdentifier: 
   _entries:
-  - _animationKey: DualSword.Idle
+  - _animationId: DualSword.Idle
     _clip: {fileID: 7400000, guid: 26565eab3a5ce77468e28935f6804097, type: 2}
-    _wrapMode: 2
-    _layer: 0
-  - _animationKey: DualSword.Attack01
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: DualSword.Attack01
     _clip: {fileID: 7400000, guid: feb85decf84b70d479e22d6116db7798, type: 2}
-    _wrapMode: 1
-    _layer: 0
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.08
+      FadeCurve: 0
+      TransitionRules: []

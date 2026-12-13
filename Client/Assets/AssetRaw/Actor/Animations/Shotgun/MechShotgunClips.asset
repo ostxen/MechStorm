@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 752aecd6026894c429664716ffcac7be, type: 3}
+  m_Name: MechShotgunClips
+  m_EditorClassIdentifier: 
+  _entries:
+  - _animationId: Shotgun.Idle
+    _clip: {fileID: 7400000, guid: 7a03bfd09db28a347bc456af23296a5e, type: 2}
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Shotgun.Walk
+    _clip: {fileID: 7400000, guid: 3baf9ab52b2267d4f92390ec1a4922af, type: 2}
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Shotgun.Fire
+    _clip: {fileID: 7400000, guid: 96e1e9e3445e112479c2c6026951fc80, type: 2}
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Shotgun.Reload
+    _clip: {fileID: 7400000, guid: ca5c7afe926afbb48b1fdcd92ef3b095, type: 2}
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.15
+      FadeCurve: 0
+      TransitionRules: []
