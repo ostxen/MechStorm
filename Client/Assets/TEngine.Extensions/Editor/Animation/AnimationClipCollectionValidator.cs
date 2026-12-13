@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using TEngine.Extensions.SimpleAnimation;
+using TEngine.Extensions.PlayableAnimation;
 using UnityEditor;
 using UnityEngine;
 
@@ -40,7 +40,7 @@ namespace TEngine.Extensions.Editor.Animation
                 return issues;
             }
 
-            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var keys = new HashSet<AnimationId>();
             for (int i = 0; i < library.Entries.Count; i++)
             {
                 var entry = library.Entries[i];
@@ -50,14 +50,8 @@ namespace TEngine.Extensions.Editor.Animation
                     continue;
                 }
 
-                ValidateKey(issues, keys, entry.AnimationKey, i);
-                if (entry.Clip == null)
-                {
-                    AddError(issues, $"Entries[{i}] ({entry.AnimationKey}) 缺少 AnimationClip。");
-                }
-
-                ValidateLayer(issues, entry.Layer, i);
-                ValidateWrapMode(issues, entry.WrapMode, i);
+                var error = entry.BindingError();
+                ValidateEntry(issues, keys, entry.Id, i, error);
             }
 
             return issues;
@@ -73,7 +67,7 @@ namespace TEngine.Extensions.Editor.Animation
                 return issues;
             }
 
-            var keys = new HashSet<string>(StringComparer.Ordinal);
+            var keys = new HashSet<AnimationId>();
             for (int i = 0; i < catalog.Entries.Count; i++)
             {
                 var entry = catalog.Entries[i];
@@ -83,12 +77,13 @@ namespace TEngine.Extensions.Editor.Animation
                     continue;
                 }
 
-                ValidateKey(issues, keys, entry.AnimationKey, i);
+                var error = entry.Defaults.ValidationError(entry.Id);
+                ValidateEntry(issues, keys, entry.Id, i, error);
                 if (string.IsNullOrWhiteSpace(entry.Location))
                 {
                     AddError(
                         issues,
-                        $"Entries[{i}] ({entry.AnimationKey}) 缺少 YooAsset Location。");
+                        $"Entries[{i}] ({entry.Id}) 缺少 YooAsset Location。");
                 }
 
                 if (entry.PackageName != null &&
@@ -96,91 +91,18 @@ namespace TEngine.Extensions.Editor.Animation
                 {
                     AddWarning(
                         issues,
-                        $"Entries[{i}] ({entry.AnimationKey}) 的 PackageName 看起来不是包名：{entry.PackageName}");
+                        $"Entries[{i}] ({entry.Id}) 的 PackageName 看起来不是包名：{entry.PackageName}");
                 }
 
-                ValidateLayer(issues, entry.Layer, i);
-                ValidateWrapMode(issues, entry.WrapMode, i);
             }
 
             return issues;
         }
 
-        public static List<AnimationValidationIssue> Validate(
-            AnimationPlaybackOptionsSet set)
+        private static void ValidateEntry(List<AnimationValidationIssue> issues, HashSet<AnimationId> keys, AnimationId key, int index, string error)
         {
-            var issues = new List<AnimationValidationIssue>();
-            if (set == null)
-            {
-                AddError(issues, "AnimationPlaybackOptionsSet 为空。");
-                return issues;
-            }
-
-            var keys = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < set.Requests.Count; i++)
-            {
-                var request = set.Requests[i];
-                if (request == null)
-                {
-                    AddError(issues, $"Requests[{i}] 为空。");
-                    continue;
-                }
-
-                ValidateKey(
-                    issues,
-                    keys,
-                    request.AnimationKey,
-                    i,
-                    "Requests");
-                if (!request.IsValid)
-                {
-                    AddError(
-                        issues,
-                        $"Requests[{i}] ({request.AnimationKey}) 参数无效。");
-                }
-            }
-
-            return issues;
-        }
-
-        private static void ValidateKey(
-            List<AnimationValidationIssue> issues,
-            HashSet<string> keys,
-            string key,
-            int index,
-            string collectionName = "Entries")
-        {
-            if (string.IsNullOrWhiteSpace(key))
-            {
-                AddError(
-                    issues,
-                    $"{collectionName}[{index}] 缺少 AnimationKey。");
-                return;
-            }
-
-            if (!keys.Add(key))
-            {
-                AddError(issues, $"AnimationKey 重复：{key}");
-            }
-        }
-
-        private static void ValidateLayer(
-            List<AnimationValidationIssue> issues,
-            int layer,
-            int index)
-        {
-            if (layer < 0 || layer >= PlayableAnimationController.MaxLayerCount)
-            {
-                AddError(
-                    issues,
-                    $"Entries[{index}] 的 Layer {layer} 超出 0–{PlayableAnimationController.MaxLayerCount - 1}。");
-            }
-        }
-
-        private static void ValidateWrapMode(List<AnimationValidationIssue> issues, WrapMode mode, int index)
-        {
-            if (!AnimationClipNode.IsSupportedWrapMode(mode))
-                AddError(issues, $"Entries[{index}] 仅支持 Once 或 Loop。");
+            if (error != null) AddError(issues, $"Entries[{index}] ({key})：{error}");
+            if (!keys.Add(key)) AddError(issues, $"Entries[{index}] AnimationId 重复：{key}");
         }
 
         private static void AddError(
@@ -213,7 +135,7 @@ namespace TEngine.Extensions.Editor.Animation
             {
                 EditorUtility.DisplayDialog(
                     "Animation Validation",
-                    "请选择 AnimationClipLibrary、AnimationClipCatalog 或 AnimationPlaybackOptionsSet。",
+                    "请选择 AnimationClipLibrary 或 AnimationClipCatalog。",
                     "OK");
                 return;
             }
@@ -230,7 +152,7 @@ namespace TEngine.Extensions.Editor.Animation
                 : $"Errors: {errorCount}\nWarnings: {warningCount}\n\n" +
                   string.Join("\n", ToMessages(issues));
             Debug.Log(
-                $"[SimplePlayable] {assetPath}\n{message}",
+                $"[PlayableAnimation] {assetPath}\n{message}",
                 asset);
             EditorUtility.DisplayDialog(
                 "Animation Validation",
@@ -242,8 +164,7 @@ namespace TEngine.Extensions.Editor.Animation
         private static bool ValidateSelectedCollectionEnabled()
         {
             return Selection.activeObject is AnimationClipLibrary ||
-                   Selection.activeObject is AnimationClipCatalog ||
-                   Selection.activeObject is AnimationPlaybackOptionsSet;
+                   Selection.activeObject is AnimationClipCatalog;
         }
 
         public static List<AnimationValidationIssue> Validate(
@@ -261,10 +182,7 @@ namespace TEngine.Extensions.Editor.Animation
                 return AnimationClipCollectionValidator.Validate(catalog);
             }
 
-            var requestSet = asset as AnimationPlaybackOptionsSet;
-            return requestSet == null
-                ? null
-                : AnimationClipCollectionValidator.Validate(requestSet);
+            return null;
         }
 
         private static int Count(

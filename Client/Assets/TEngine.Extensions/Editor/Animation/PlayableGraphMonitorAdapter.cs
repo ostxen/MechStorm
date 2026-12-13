@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GBG.PlayableGraphMonitor.Editor;
-using TEngine.Extensions.SimpleAnimation;
+using TEngine.Extensions.PlayableAnimation;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Playables;

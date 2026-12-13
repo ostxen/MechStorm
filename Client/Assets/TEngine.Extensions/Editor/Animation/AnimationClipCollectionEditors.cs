@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using TEngine.Extensions.SimpleAnimation;
+using TEngine.Extensions.PlayableAnimation;
 using UnityEditor;
 using UnityEngine;
 
@@ -11,7 +11,10 @@ namespace TEngine.Extensions.Editor.Animation
     {
         public override void OnInspectorGUI()
         {
+            EditorGUILayout.HelpBox("Defaults：目标播放参数。Transition Overrides 按同层来源 Key 覆盖淡入，允许来自其他动作库。", MessageType.Info);
             DrawDefaultInspector();
+            if (GUILayout.Button("打开 " + ClipPreviewWindow.WindowTitle))
+                ClipPreviewWindow.Open((AnimationClipLibrary)target);
             DrawValidation(
                 AnimationClipCollectionValidator.Validate(
                     (AnimationClipLibrary)target));
@@ -22,7 +25,7 @@ namespace TEngine.Extensions.Editor.Animation
         {
             EditorGUILayout.Space();
             EditorGUILayout.LabelField(
-                "SimplePlayable Validation",
+                "PlayableAnimation Validation",
                 EditorStyles.boldLabel);
             if (issues.Count == 0)
             {
@@ -52,7 +55,7 @@ namespace TEngine.Extensions.Editor.Animation
                 (AnimationClipCatalog)target);
             EditorGUILayout.Space();
             EditorGUILayout.LabelField(
-                "SimplePlayable Validation",
+                "PlayableAnimation Validation",
                 EditorStyles.boldLabel);
             if (issues.Count == 0)
             {
@@ -71,33 +74,4 @@ namespace TEngine.Extensions.Editor.Animation
         }
     }
 
-    /// <summary>编辑可复用播放方案，并显示标识与播放参数的校验结果。</summary>
-    [CustomEditor(typeof(AnimationPlaybackOptionsSet))]
-    internal sealed class AnimationPlaybackOptionsSetEditor : UnityEditor.Editor
-    {
-        public override void OnInspectorGUI()
-        {
-            DrawDefaultInspector();
-            var issues = AnimationClipCollectionValidator.Validate(
-                (AnimationPlaybackOptionsSet)target);
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField(
-                "SimplePlayable Validation",
-                EditorStyles.boldLabel);
-            if (issues.Count == 0)
-            {
-                EditorGUILayout.HelpBox("校验通过。", MessageType.Info);
-                return;
-            }
-
-            for (int i = 0; i < issues.Count; i++)
-            {
-                var type = issues[i].Severity ==
-                    AnimationValidationSeverity.Error
-                    ? MessageType.Error
-                    : MessageType.Warning;
-                EditorGUILayout.HelpBox(issues[i].Message, type);
-            }
-        }
-    }
 }

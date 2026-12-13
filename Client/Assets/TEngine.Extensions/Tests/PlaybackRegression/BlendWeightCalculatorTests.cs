@@ -2,7 +2,7 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 
-namespace TEngine.Extensions.SimpleAnimation.Tests
+namespace TEngine.Extensions.PlayableAnimation.Tests
 {
     public sealed class BlendWeightCalculatorTests
     {
