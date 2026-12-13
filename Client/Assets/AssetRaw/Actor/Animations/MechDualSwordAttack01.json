@@ -1,0 +1,43 @@
+{
+  "document": {
+    "$type": "MechStorm.Presentation.Actions.MechActionSequence, MechStorm.Presentation",
+    "length": 1,
+    "rangeMax": 1,
+    "rangeMin": 0,
+    "rootContainers": [
+      {
+        "$type": "MechStorm.Presentation.Actions.MechAnimationTrack, MechStorm.Presentation",
+        "actionClips": [
+          {
+            "$type": "MechStorm.Presentation.Actions.MechAnimationClip, MechStorm.Presentation",
+            "AnimationKey": "DualSword.Attack01",
+            "length": 1,
+            "name": null,
+            "startTime": 0
+          }
+        ],
+        "active": true,
+        "color": { "a": 1, "b": 1, "g": 1, "r": 1 },
+        "isLocked": false,
+        "name": "机兵动画"
+      },
+      {
+        "$type": "MechStorm.Presentation.Actions.MechEventTrack, MechStorm.Presentation",
+        "actionClips": [
+          {
+            "$type": "MechStorm.Presentation.Actions.HitMarker, MechStorm.Presentation",
+            "length": 0,
+            "name": "HitMarker",
+            "startTime": 0.6
+          }
+        ],
+        "active": true,
+        "color": { "a": 1, "b": 1, "g": 1, "r": 1 },
+        "isLocked": false,
+        "name": "动作事件"
+      }
+    ]
+  },
+  "format": "actioneditor.json",
+  "version": 2
+}

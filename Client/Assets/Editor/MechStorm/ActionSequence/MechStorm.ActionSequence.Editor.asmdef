@@ -1,0 +1,12 @@
+{
+    "name": "MechStorm.ActionSequence.Editor",
+    "references": [
+        "MechStorm.Presentation",
+        "ActionSequenceEditor.Runtime",
+        "ActionSequenceEditor.Editor",
+        "TEngine.Extensions.Runtime",
+        "TEngine.Extensions.Editor",
+        "ActionSequenceEditor.AnimationPreview.Editor"
+    ],
+    "includePlatforms": ["Editor"]
+}

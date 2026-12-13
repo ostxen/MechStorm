@@ -1,6 +1,6 @@
 {
     "name": "MechStorm.ActionSequence.Tests",
-    "references": ["ActionSequenceEditor.Editor", "ActionSequenceEditor.Runtime"],
+    "references": ["ActionSequenceEditor.Editor", "ActionSequenceEditor.Runtime", "ActionSequenceEditor.AnimationPreview.Editor", "MechStorm.Presentation", "MechStorm.ActionSequence.Editor", "TEngine.Extensions.Runtime", "TEngine.Extensions.Editor"],
     "includePlatforms": ["Editor"],
     "optionalUnityReferences": ["TestAssemblies"]
 }
