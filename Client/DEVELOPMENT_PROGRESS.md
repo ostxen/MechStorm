@@ -1,5 +1,53 @@
 # MechStorm 开发进度
 
+### PlayableAnimation 第六批：AnimationClipConfig 和 AnimationClipLibrary（2026-12-13）
+- 单条配置合并为 AnimationClipConfig，既可独立播放，也可由 AnimationClipLibrary 按 ID 管理。七库 28 条扁平迁移，保留资源与脚本 GUID。[专项记录](PLAYABLE_ANIMATION_TASKS.md)。
+- [动画 82/82](.codex/runs/20261213T100400Z-53436243/report.md)、[序列及生成 40/40](.codex/runs/20261213T100713Z-eb639f08/report.md)、[关卡 1 1/1](.codex/runs/20261213T101022Z-21c0b96d/report.md)。编辑器已退出 Play，MechAnimationLab 无脏标记。未人工视觉验收、保存场景或 Prefab、打包或提交。
+
+### PlayableAnimation 第五批：通用播放入口与可选生成（2026-12-13）
+- [H1–H10 执行及证据](PLAYABLE_ANIMATION_TASKS.md)：Controller 和 Layer 支持字符串、AnimationId、AnimationClip、ClipTransition 与本层状态。直接资源不依赖库；七库 28 条改为组合 Transition，五正式库生成的 19 项内容一致。生成器在 TEngine Editor，机兵只提供预设。
+- 首次动画 79/80，修正先选模型时空片段创建预览的问题。最终 [动画 80/80](.codex/runs/20261213T094145Z-37bd602a/report.md)、[序列及生成 40/40](.codex/runs/20261213T094423Z-ed52c8bc/report.md)、[关卡 1 1/1](.codex/runs/20261213T094709Z-ef2cb3ca/report.md)。已退出 Play，MechAnimationLab 无脏标记。未手动视觉验收或生成写盘，未保存场景或 Prefab、打包或提交。
+
+### PlayableAnimation：AnimationId 与 Animations（2026-12-13）
+- 框架改用强类型动画标识、CurrentId 与 FromId，业务固定动作引用生成成员。七库字段迁移，五份正式库生成 19 个标识。使用及边界见 [第四批记录](PLAYABLE_ANIMATION_TASKS.md)。技能表与动作序列外部格式不变。
+- 首次工作流编译检查中止，编译终态无错误；复验 [动画 75/75](.codex/runs/20261213T084020Z-85b6043e/report.md)、[动作序列 39/39](.codex/runs/20261213T084312Z-9b4e8350/report.md)、[关卡 1 1/1](.codex/runs/20261213T084629Z-6ebfc126/report.md)。退出后 MechAnimationLab 干净。未打包、未提交。
+
+### PlayableAnimation 第三批：按需分层与资源共享（2026-12-13）
+- [F1–F10 执行与验收](PLAYABLE_ANIMATION_TASKS.md)：默认一层，资源绑定不创建 Clip 状态；按层独立播放、监听与渐变，重绑保留层配置。七库 28 条移除固定层号，机兵显式使用上身层 1，战斗仍直接切层权重。未改命中时点与规则。
+- 首次编译中止于预览测试旧调用，修正后 [动画 74/74](.codex/runs/20261213T080640Z-291d2c12/report.md)、[动作序列 37/37](.codex/runs/20261213T080922Z-cbc20af1/report.md)、[关卡 1 1/1](.codex/runs/20261213T081203Z-f4e45ae3/report.md)。图节点实测 2→4→4，分配计数不足以证明零分配。退出后 MechAnimationLab 干净。未人工视觉验收、保存场景/Prefab、打包或提交。
+
+### PlayableAnimation 第二批：动画库与过渡规则（2026-12-13）
+- [E1–E8 变更和证据](PLAYABLE_ANIMATION_TASKS.md)：七库 28 条迁移，统一静态与动态绑定、异步目录默认值，逐字段按本次请求、同层来源规则、目标默认值解析。原窗口显示时长、曲线与权重。无旧格式兼容，不改 Hit 或权威结算。
+- Unity EditMode [动画与预览 66/66](.codex/runs/20261213T073309Z-c1726e70/report.md)、[动作序列 37/37](.codex/runs/20261213T073735Z-23c86566/report.md)、[关卡 1 1/1](.codex/runs/20261213T074000Z-4c340b28/report.md)。退出后 MechAnimationLab 干净。未保存场景，其旧时长序列化行已无读取方；未人工视觉校准、未打包或提交。
+
+### PlayableAnimation 轻量迭代与专项验收（2026-12-13）
+- [执行清单、接口约定及逐项证据](PLAYABLE_ANIMATION_TASKS.md)：A1–A4 播放版本、状态监听、淡出策略、双剑适配；B1–B3 重复播放、剩余时间和复用过渡集合；C1–C2 快照与监控标签；D1–D3 可选平滑过渡、事件扫描和局部分配测量。未引入 Animancer 依赖，未改权威结算。
+- 首次工作流编译检查中止，未启动测试；确认编译终态后重跑。[动画专项](.codex/runs/20261213T065946Z-894a9d33/report.md) 60/60，[关卡 1](.codex/runs/20261213T070219Z-4b418448/report.md) 1/1。退出后 MechAnimationLab 干净。监控仅验证标签数据，未手工检查排版；分配数字只适用于 Editor 局部测试。未打包、未提交。
+
+### 动画模块统一命名为 PlayableAnimation（2026-12-13）
+- 模块目录 `Assets/TEngine.Extensions/Runtime/Animation/PlayableAnimation`，命名空间 `TEngine.Extensions.PlayableAnimation`。同步运行时、编辑器、实验场景脚本、测试与架构文档，类名、程序集和播放逻辑不变。
+- Unity 刷新后核对 73 份 `.meta`，与移动前一致。`TEngine.Extensions.PlaybackRegression.Tests` EditMode 44/44 通过，报告 `.codex/runs/20261213T064109Z-0b1f2f8e/report.md`。MechAnimationLab 未变脏，未运行整场战斗，未提交。
+
+### 双剑 Hit 改用 PlayableAnimation 事件（2026-12-13）
+- `MechAnimationDriver` 首次绑定攻击片段时注册序列中的 `AnimationEventMarker`，复用动画状态时不重复添加。`BattleRuntime` 不再逐帧比较命中时间，仅订阅本次攻击者的队列，收到对应标记后先解绑，再播放受击或死亡并同步头顶耐久条。离场清理未消费结果和订阅。未改编辑器、动画框架、资源、战斗结算或飘字。
+- 首轮 `.codex/runs/20261213T062657Z-d1a31c04/report.md` 在 Play 后直接大步求值未观察到 Hit。测试补充零步长起始采样后，再用一次求值跨过 Hit 和片尾，断言片尾完成且无需战斗 Tick 即触发受击和血条刷新。未给正式播放增加额外采样。
+- Unity 关卡 1 `BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean` 1/1 通过，报告 `.codex/runs/20261213T063206Z-24eb59f0/report.md`。起手后、命中前直接调用流程重战入口，确认旧订阅和结果释放。新局两台机兵各攻击两次，每次只派发一个 Hit。首击跨帧观测 1.000 秒，其余自然播放 0.602、0.600、0.607 秒；血条与双方完成状态通过，仅一次进入结算。退出后 MechAnimationLab 干净。未验证中途强制撤退、人工视觉或打包版本，未提交。
+
+### P1.3 双剑命中时同步头顶耐久条（2026-12-13）
+- 关卡 1 第 5 次行动复现：HUD 确认后全量刷新，起手就显示 50/200，预期仍为 200/200。失败报告 `.codex/runs/20261213T055901Z-bcab8fc1/report.md`。
+- `BattleUnitStatusPresenter` 通过 `BattleRuntime` 现有待命中结果识别目标，命中前仅保留该目标的耐久显示，AP 和其他单位照常刷新。消费 Hit 时同步启动受击或死亡并刷新目标。不改战斗结算、动画配置或飘字。
+- 同一 Unity 专项 `BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean` 修复后 1/1 通过，报告 `.codex/runs/20261213T060341Z-d1352cea/report.md`。断言确认时已结算，逐帧核对实际头顶文字与填充比例；四次命中分别在 0.608、0.615、0.611、0.613 秒观察到 200→50、50→0、300→150、150→0，双方动画完成后才放行，日志仅一次 Playing → Result。退出后 MechAnimationLab 干净。未做人工视觉或打包验证，未提交。
+
+### P1.2 双剑单次命中（2026-12-13）
+- 新增 `Assets/AssetRaw/Actor/Animations/MechDualSwordAttack01.json`，原 `Assets/MechAction.json` 不动。正式序列为 1 秒单动画、一个启用的 Hit，暂定 0.6 秒（30 FPS 第 18 帧），待人工校准。`MechAttackTiming` 使用运行时序列格式解析；只支持与源动画同长、从零开始的单片段，命中时间必须为正且在片段和序列内。
+- `BattleRuntime` 预加载时读取序列并释放文本资源，确认后保留本次攻击句柄和已结算结果；播放时间到达或跨过标记时消费一次，再处理片尾。离场清除未消费结果。其他动作沿用原表现，不改结算、血条、飘字和通用编辑器。
+- Unity 2022.3.62f3 关卡 1 `BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean` 1/1 通过，报告 `.codex/runs/20261213T055053Z-5faecd2b/report.md`。四次观察到受击/死亡启动时的攻击时间依次为 0.613、0.616、0.609、0.616 秒；分别为受击、死亡、受击、死亡。验证起手未受击、受击期间未观察到重播、放行时双方句柄均已完成，仅一次 Playing → Result。准备阶段重战和撤退、胜利返回通过，退出后 MechAnimationLab 未变脏。未人工逐帧验收、未测试动作中强制中断或打包版本，未提交。
+
+### P1.1 战斗表现时序（2026-12-13）
+- 现有 `ProcedureBattle.Flow`、`BattleRuntime` 和 `MechAnimationDriver` 等待逻辑在关卡 1 未复现提前切镜头或提前结算，保留原改动。复现并修复退出 Play 时 `GridOverlayRenderer.Dispose` 对已销毁节点执行 `SetActive` 的异常，保留自建网格释放。未改战斗结算、Hit、血条或飘字。
+- 新增 `BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean`。前期验证修正了测试域重载、菜单事件绑定和技能选择路径。最终 Unity EditMode 内进入实际 Play 运行，1/1 通过，报告 `.codex/runs/20261213T053207Z-22573599/report.md`。准备阶段重战、撤退并重新出战，九次行动含移动中待机拒绝、无动作待机、技能、普攻、重复确认和致胜一击。等待期间检查输入、相机焦点和结算窗口，日志仅一次 Playing → Result，胜利返回主界面。退出后恢复 MechAnimationLab，未保存场景。
+- 棋盘和 HUD 使用控制器及 Presenter 入口，不代表物理鼠标、手工视觉或每个动画末帧验收。未验证动作中强制重战/撤退，现有等待仍遍历所有单位，未做无关并行动作隔离验证。未提交。
+
 ### ActionSequenceEditor 异常处理（2026-12-13）
 - 专项收尾：核对剩余 67 处。播放采样故障由 `Faulted` 停播，`Played` 订阅异常直接传播，不回滚已开始的播放。属性输入换代时取消旧草稿。移除 IMGUI 整窗绘制的手势取消兜底、两处已有外层颜色恢复的 `finally` 和 Toolkit 画布释放失败时强行清树的 `finally`。对象预览只保护 `HasPreviewGUI`，释放本身失败不再重复释放。
 - 产品目录本次 `try/catch/finally` 从 67/43/24 降至 61/40/21，净减 18 行；相对 `71e26d6` 的 103/69/40，累计 36 文件 +205/-295，净减 90 行，不含测试。保留编辑回滚、文件提交结果、原生资源释放、共享状态恢复和必要的输入反馈。
