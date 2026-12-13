@@ -200,7 +200,8 @@ namespace MechStorm.Presentation.Board
         {
             if (_disposed) return;
             _disposed = true;
-            _root.SetActive(false);
+            // 退出 Play 时场景节点可能先于战斗流程销毁，仍需释放自建网格。
+            if (_root) _root.SetActive(false);
             if (Application.isPlaying)
             {
                 UnityEngine.Object.Destroy(_mesh);

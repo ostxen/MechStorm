@@ -112,7 +112,7 @@ namespace GameLogic
             }
             UpdateCameraInput();
             _runtime.Tick(CanAcceptPointerInput());
-            if (!TryLeavePlaying())
+            if (!_runtime.IsPresentingAction && !TryLeavePlaying())
             {
                 _hudPresenter.RefreshIfChanged();
             }
@@ -166,6 +166,7 @@ namespace GameLogic
 
         private bool TryLeavePlaying()
         {
+            if (_runtime.IsPresentingAction) return false;
             // 胜负优先于阵营交接，致胜一击不能再播放新阵营提示。
             if (_runtime.Session.IsBattleEnded)
             {
@@ -195,7 +196,7 @@ namespace GameLogic
         {
             // Session 变更后立即拒绝输入，不必等待下一帧才切阶段。
             return CurrentPhase == BattleFlowPhase.Playing &&
-                !_runtime.Session.IsBattleEnded && !NeedsRoundAnnouncement();
+                !_runtime.IsPresentingAction && !_runtime.Session.IsBattleEnded && !NeedsRoundAnnouncement();
         }
 
         private static bool IsBattleModalOpen()

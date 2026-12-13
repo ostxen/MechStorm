@@ -11,14 +11,18 @@ namespace MechStorm.Presentation.Units
     public class BattleUnitStatusPresenter
     {
         private readonly Dictionary<CombatUnit, UnitHealthBarView> _healthBarViews;
+        /// <summary>查询本场尚未播放命中的目标，不另存一份命中状态。</summary>
+        private readonly Func<CombatUnit> _pendingHitTarget;
 
-        public BattleUnitStatusPresenter(IReadOnlyDictionary<CombatUnit, Transform> healthBarAnchors, Camera camera)
+        public BattleUnitStatusPresenter(IReadOnlyDictionary<CombatUnit, Transform> healthBarAnchors, Camera camera,
+            Func<CombatUnit> pendingHitTarget = null)
         {
             if (healthBarAnchors == null)
             {
                 throw new ArgumentNullException(nameof(healthBarAnchors));
             }
 
+            _pendingHitTarget = pendingHitTarget;
             _healthBarViews = new Dictionary<CombatUnit, UnitHealthBarView>(healthBarAnchors.Count);
             foreach (var pair in healthBarAnchors)
             {
@@ -68,11 +72,13 @@ namespace MechStorm.Presentation.Units
             }
         }
 
-        private static void Refresh(CombatUnit combatUnit, UnitHealthBarView healthBarView)
+        private void Refresh(CombatUnit combatUnit, UnitHealthBarView healthBarView)
         {
-            healthBarView.RefreshValue(
-                combatUnit.MechRuntime.CurrentDurability,
-                combatUnit.Mech.MaxDurability);
+            // 确认时逻辑已扣血，命中前的全量刷新仍需更新 AP，但不能提前显示伤害。
+            if (combatUnit != _pendingHitTarget?.Invoke())
+            {
+                healthBarView.RefreshValue(combatUnit.MechRuntime.CurrentDurability, combatUnit.Mech.MaxDurability);
+            }
             healthBarView.RefreshActionPoint(
                 combatUnit.PilotRuntime.CurrentActionPoint,
                 combatUnit.Pilot.MaxActionPoint);
