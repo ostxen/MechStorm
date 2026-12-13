@@ -1,5 +1,21 @@
 # MechStorm 开发进度
 
+### P1.4-E 本次攻击连击与总伤害（2026-12-13）
+- [右侧汇总与预览操作](BATTLE_DAMAGE_FEEDBACK_TASKS.md)：运行时 Presenter 统一去重和计数，预览按命中更新，最后一段后保留 1.2 秒再淡出 0.25 秒，不受倍速缩短。零伤暂不计连击。
+- [Unity 2022.3.62f3 Editor 专项 12/12](.codex/runs/20261213T155638Z-519015ab/report.md)，含实际预览窗口、像素和跨行动重置。MechAnimationLab 未变脏。尚未接入正式 Hit，未改结算，未进行人工视觉和设备验收。
+
+### P1.4-D 多段多目标飘字预览（2026-12-13）
+- [操作及边界见专项第 12 节](BATTLE_DAMAGE_FEEDBACK_TASKS.md)。编辑模式打开 MechStorm → Battle → Damage Text Preview。使用独立预览场景、临时样式和模拟记录，不接正式 Hit，不改结算。
+- [Unity Editor 专项 3/3](.codex/runs/20261213T154503Z-f3e34fef/report.md)：真实窗口默认 9×14、暂停恢复、清空与关闭，记录去重、三种倍速、最多 1000 条同帧模拟。未做逐按钮人工验收或设备性能测试。正式连击与累计伤害 UI 留给 E 批。
+
+### P1.4-C 飘字动画与样式（2026-12-13）
+- [专项第 11 节](BATTLE_DAMAGE_FEEDBACK_TASKS.md)：按单条寿命采样上浮、回弹和透明度曲线。普通白字和预览强调红字共用 Mesh，分散不消耗战斗随机数。不判定暴击、不改结算、未接正式 Hit。
+- [Unity Editor 离屏专项 7/7](.codex/runs/20261213T153553Z-9eb2f032/report.md)，含 350 条同帧动画分散和 A/B 批回归。未做实际关卡、人工视觉或目标设备验证。
+
+### P1.4-B 战斗伤害数字基础绘制（2026-12-13）
+- [专项第 10 节](BATTLE_DAMAGE_FEEDBACK_TASKS.md)：集中动态 Mesh 复用 TMP 数字字形，支持位置快照投影、独立到期、批量清空和复用。正式 Hit、动画和统计尚未接入，未改结算。
+- 首轮 3/4，纠正替换数字的测试寿命后 [Editor 离屏复验 4/4](.codex/runs/20261213T152509Z-4fe04eaa/report.md)，含 350、1000 条。MechAnimationLab 未变脏。未做真实关卡、设备性能和人工视觉验收。
+
 ### P1.4-A 战斗伤害反馈渲染对照（2026-12-13）
 - [九档基线与选型](BATTLE_DAMAGE_FEEDBACK_TASKS.md)：局部数字采用集中动态 Mesh 复用 TMP 图集，主要降低批量建节点开销，并非热帧全面更快。仅 Editor 测试，尚无正式飘字、连击或结算改动。
 - 首轮单条画面差异 35.04%，修正三角形索引后 [专项复验](.codex/runs/20261213T145642Z-8fab6f8e/report.md) 1/1 通过。MechAnimationLab 未变脏；未做设备性能、Frame Debugger 或人工视觉验收。下一步 P1.4-B 基础绘制。

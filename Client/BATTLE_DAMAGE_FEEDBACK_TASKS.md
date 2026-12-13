@@ -1,6 +1,6 @@
 # MechStorm P1.4 战斗伤害反馈系统（Combat Damage Feedback）
 
-2026-12-13 · A 批离屏对照已执行，B 批拟以集中 Mesh 起步，尚未接入正式战斗。正式进度和验收结果以 [开发进度](DEVELOPMENT_PROGRESS.md) 为准；架构约束见 [战斗路线图](BATTLE_ARCHITECTURE_ROADMAP.md)。
+2026-12-13 · A～E 批专项通过，右侧统计已接入独立预览，尚未接入正式战斗。正式进度和验收结果以 [开发进度](DEVELOPMENT_PROGRESS.md) 为准；架构约束见 [战斗路线图](BATTLE_ARCHITECTURE_ROADMAP.md)。
 
 ## 1. 目标与交付边界
 
@@ -23,10 +23,10 @@
 按 A → G 顺序执行。每批记录验证环境、输入、结果、证据和未覆盖项。
 
 - [x] **P1.4-A 渲染技术验证**：同一组数据比较 TMP 节点复用与数字图集集中 Mesh，离屏基线和选型见第 9 节。正式性能验收留到 G 批。
-- [ ] **P1.4-B 基础绘制**：数字绘制、世界位置投影、批量生成、独立生命周期与回收。
-- [ ] **P1.4-C 动画与样式**：上浮、弹出、淡出、分散和可配置曲线，验证普通与强调样式。
-- [ ] **P1.4-D 多段与多目标**：验证单条记录只消费一次、同帧多目标及连续命中，完善独立预览与压力测试入口。
-- [ ] **P1.4-E 全局反馈**：按一次攻击统计连击和总伤害，完成右侧 UI、强调、保留和重置。
+- [x] **P1.4-B 基础绘制**：数字绘制、世界位置投影、批量生成、独立生命周期与回收，见第 10 节。
+- [x] **P1.4-C 动画与样式**：上浮、弹出、淡出、分散和可配置曲线，普通与强调样式离屏验证见第 11 节。
+- [x] **P1.4-D 多段与多目标**：独立预览、重复记录、同帧与跨帧模拟验证，见第 12 节。
+- [x] **P1.4-E 全局反馈**：按一次攻击统计连击和总伤害，完成右侧 UI、强调、保留和重置，见第 13 节。
 - [ ] **P1.4-F 正式战斗接入**：接入已有命中反馈路径，验证关卡 1、致胜一击、中断和离场。
 - [ ] **P1.4-G 综合验收**：执行专项回归、性能复测和人工视觉验收，分别记录正式战斗和模拟结果。
 
@@ -166,3 +166,34 @@ Unity 2022.3、Built-in 管线下优先验证数字图集 + 集中动态 Mesh + 
 [首次失败](.codex/runs/20261213T145343Z-af640a84/report.md)：单条图像红通道绝对差总和相对参考亮度为 35.04%。修正四边形对角线索引，清空时保留材质。[复验](.codex/runs/20261213T145642Z-8fab6f8e/report.md) 1/1 通过：九档首帧非空且相对差低于原 8% 阈值。14、70、126、350 条另以 0.08 秒间隔、0.7 秒寿命和 1×/2×/3× 模拟步长核对每次更新的活动顶点与末帧清空，不代表真实战斗派发或计数已验证。
 
 数据取自该次 Unity Editor.log 的 `DamageBench` 行；热帧本线程分配计数均报 0 B，不能据此承诺零 GC。未采集目标设备、Profiler/Frame Debugger 批次、GPU、长时内存趋势或人工视觉结论。复跑：在 Client 下执行 `python .codex/scripts/workflow.py verify --profile unity --test-filter MechStorm.Presentation.Tests.DamageTextRenderingTests.CompareDamageTextBatches --filter-type testName --timeout 180`。
+
+## 10. P1.4-B 基础绘制（2026-12-13）
+
+- `BattleDamageTextPresenter` 接收外部相机、画布和主图集包含 0～9 的 TMP 字体。`Show` 保存数量和位置快照；同帧多次追加后 `Tick(0)` 统一绘制，`Tick(deltaTime)` 推进所有已加入数字的寿命。`Clear` 清空并保留缓冲，`Dispose` 销毁自有节点和 Mesh。字体和画布仍归调用方。
+- `DamageTextRenderer` 复用一次 TMP 排版得到的数字字形。活动数字共享一个绘制节点；位数相同但内容替换时重传 UV，顶点数变化时更新索引和颜色。没有每条数字独立的 GameObject。
+- [首轮 3/4](.codex/runs/20261213T152138Z-5065cce1/report.md)：两批都从同一时刻起算 1 秒，却期待第二批晚 0.25 秒过期。把替换数字的测试寿命改为 1.25 秒，保留计数与像素断言。[复验 4/4](.codex/runs/20261213T152509Z-4fe04eaa/report.md)：含 A 批对照、0 至 int.MaxValue 代表值与替换、移除挂点后相机移动与缩放、背后隐藏再显示、350→清空→1000→清空→350 条及释放。1000 条四位数字核对 16000 个顶点。
+- 仅 Editor 正交离屏、World Space Canvas；未验证目标设备帧耗时、真实关卡、八档视角或人工视觉效果。尚未接入动画、Hit 和统计。复跑：在 Client 下执行 `python .codex/scripts/workflow.py verify --profile unity --test-filter MechStorm.Presentation.Tests.DamageTextRenderingTests --filter-type testName --timeout 180`。
+
+## 11. P1.4-C 动画与样式（2026-12-13）
+
+`DamageTextStyles` 可在 Assets → Create → MechStorm → Battle → Damage Text Styles 创建，指定主图集含 0～9 的 TMP 字体。此次只在测试中创建内存实例，不保存配置资源。构造时传入样式集，`Show(damage, position, styles.Normal)` 使用普通样式；`styles.Emphasis` 仅显式预览，不能从数值推断暴击。保留传秒数的静态绘制入口。
+
+默认寿命 0.7 秒，画布偏移 (0,24)，上浮 60。缩放按归一化时间 0 / 0.1 / 0.2 从 0.7 放大至 1.25 再回到 1；透明度在寿命 64% 后淡出。颜色、相对字号、字距、分散幅度、偏移、上浮距离、持续时间及三条曲线可编辑。分散使用独立的确定性步长，清空会复位。动态顶点颜色和 SDF 缩放逐帧变化，复用图集 UV 和索引。
+
+[Unity 2022.3.62f3 专项](.codex/runs/20261213T153553Z-9eb2f032/report.md) 7/7 通过，复跑命令同第 10 节。新增 3 项：核对弹出、回弹、上浮、实际亮度淡出、暂停与跨寿命清空；通过序列化属性修改曲线并验证同一网格中白字和 1.3 倍红字的像素及错时回收；25 个位置各 14 条同帧模拟数字共 4200 顶点，逐目标验证分散，Unity 随机状态不变、清空后首条位置可复现。另 4 项为 A/B 回归，1000 条档是静态并发验证。未接正式战斗、未验证人工观感和设备性能，不代表已实现多段伤害结算或统计。
+
+## 12. P1.4-D 独立飘字预览（2026-12-13）
+
+1. 在 Unity 编辑模式打开 **MechStorm → Battle → Damage Text Preview**。选择「范围播放」，默认 9 个目标、14 段、间隔 0.08 秒、每条 1500。首段 9 条、13500；最终 126 条、126 连击、189000 总伤害。默认寿命下峰值 81，累计生成量不等于活动数。
+2. 可改为单击、单体多段，或按 100 / 150 / 350 / 500 / 1000 同帧发射。可暂停、继续、清空并调节 1～3 倍速。「每 N 条强调」只切换预览颜色；配置和曲线使用内存副本，修改后重新播放，不保存到资产。默认字体为 Alata-Regular SDF。
+3. 勾选重复投递后，同一次播放的记录编号只消费一次。同目标、同段、同伤害但编号不同的记录仍分别显示。重复不算丢失；丢失数只反映唯一投递与 Presenter 新增数量之差，不检测遮挡或像素可见性。每次重新播放重置计数。仅正伤害计模拟连击，零伤害仍生成数字。统计为编辑器诊断，非 E 批正式 UI。
+
+[Editor 专项 3/3](.codex/runs/20261213T154503Z-f3e34fef/report.md)：真实窗口暂停、恢复、明亮像素到清屏、关闭后预览场景计数和纹理释放；模拟同目标重复、提前退出、零伤、跨帧、清空与重用编号；1/5/9/25 目标 × 14 段各 1～3 倍、五档同帧压力和长整型累计。未逐按钮人工验收，未测目标设备性能，不代表正式战斗已支持多段。复跑：在 Client 下执行 `python .codex/scripts/workflow.py verify --profile unity --test-filter MechStorm.Presentation.Tests.DamageTextPreviewTests --filter-type testName --timeout 180`。
+
+## 13. P1.4-E 右侧连击与总伤害（2026-12-13）
+
+在 MechStorm → Battle → Damage Text Preview 中点「范围播放」。右侧显示本次攻击的连击与实际总伤害，底部诊断也读取同一个 `BattleComboPresenter`。默认 9×14，首段 9 / 13500，最终 126 / 189000。局部数字按倍速推进，汇总在最后一段后按未加速时间保留 1.2 秒，再用 0.25 秒淡出。暂停冻结两者。每轮显式开始、结束，段间空档不会提前隐藏。
+
+同一记录只消费一次，返回值也控制局部飘字。正伤害增加连击；零伤害暂只显示局部 0。统计在首次正伤害前隐藏，重播即重置。同一时点的多条记录合并刷新 UI，不合并局部数字。字体由调用方提供，当前预览使用 TMP 数字及思源黑体中文标签。
+
+[Unity Editor 12/12](.codex/runs/20261213T155638Z-519015ab/report.md)：含真实窗口、右侧两行离屏像素、缩放和淡出、射线配置、长数字、自增到 6 / 189、同帧 3 / 450、三倍速保留、跨行动重置及 A～D 回归。未验证正式关卡、人工视觉和目标设备。复跑：`python .codex/scripts/workflow.py verify --profile unity --test-filter MechStorm.Presentation.Tests.DamageText --filter-type testName --timeout 180`。

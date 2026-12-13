@@ -1,4 +1,5 @@
 using System;
+using MechStorm.Presentation.Units;
 using NUnit.Framework;
 using TMPro;
 using UnityEditor;
@@ -88,6 +89,311 @@ namespace MechStorm.Presentation.Tests
                 RenderTexture.active = previous;
                 Object.DestroyImmediate(image);
             }
+        }
+
+        /// <summary>用固定的 UI 相机隔离战斗相机运动，验证屏幕投影而不是物体跟随。</summary>
+        private Canvas DamageCanvas()
+        {
+            var canvas = Create("Damage canvas").AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            canvas.worldCamera = _camera;
+            canvas.additionalShaderChannels = AdditionalCanvasShaderChannels.TexCoord1;
+            ((RectTransform)canvas.transform).sizeDelta = new Vector2(960, 540);
+            return canvas;
+        }
+
+        /// <summary>以 TMP 节点实际画面为参照，同时检查相同位数替换未复用过期 UV。</summary>
+        [Test]
+        public void RuntimeDigitsMatchLabelsAndExpireIndependently()
+        {
+            var canvas = DamageCanvas();
+            using var presenter = new BattleDamageTextPresenter(_camera, canvas, _font, 24);
+            var values = new[] { 0, 1, 150, 9999, 225143, int.MaxValue };
+            var labels = new TextMeshProUGUI[values.Length];
+            for (int i = 0; i < values.Length; i++)
+            {
+                var position = new Vector3(0, 150 - i * 60);
+                labels[i] = Label(canvas.transform);
+                labels[i].rectTransform.anchoredPosition = position;
+                labels[i].text = values[i].ToString();
+                presenter.Show(values[i], position, i == 0 ? 0.25f : 1);
+            }
+            Render();
+            var expected = Pixels();
+            foreach (var label in labels) label.gameObject.SetActive(false);
+            presenter.Tick(0);
+            Render();
+            AssertSameDigits(expected, Pixels());
+            presenter.Show(8, new Vector3(0, 150), 1.25f);
+            presenter.Tick(0.25f);
+            Assert.AreEqual(6, presenter.Count);
+            Render();
+            var replaced = Pixels();
+            presenter.Tick(0.75f);
+            Assert.AreEqual(1, presenter.Count);
+            presenter.Tick(0.25f);
+            Assert.AreEqual(0, presenter.Count);
+            Render();
+            Assert.IsFalse(Array.Exists(Pixels(), p => p.r != 0));
+            labels[0].text = "8";
+            foreach (var label in labels) label.gameObject.SetActive(true);
+            Render();
+            AssertSameDigits(Pixels(), replaced);
+        }
+
+        [Test]
+        public void RuntimeProjectsSnapshotAfterCameraChanges()
+        {
+            var canvas = DamageCanvas();
+            var world = Create("Battle camera").AddComponent<Camera>();
+            world.CopyFrom(_camera);
+            world.enabled = false;
+            world.transform.position = _camera.transform.position;
+            var anchor = Create("Anchor");
+            anchor.transform.position = Vector3.right * 50;
+            using var presenter = new BattleDamageTextPresenter(world, canvas, _font, 24);
+            presenter.Show(150, anchor.transform.position, 1);
+            Object.DestroyImmediate(anchor);
+            presenter.Tick(0);
+            Render();
+            AssertCenter(530);
+            world.transform.position += Vector3.right * 100;
+            world.orthographicSize = 135;
+            presenter.Tick(0);
+            Render();
+            AssertCenter(380);
+            world.transform.position = Vector3.forward * 10;
+            presenter.Tick(0);
+            Render();
+            Assert.IsFalse(Array.Exists(Pixels(), p => p.r != 0));
+            Assert.AreEqual(1, presenter.Count);
+            world.transform.position = Vector3.back * 10;
+            presenter.Tick(0);
+            Render();
+            AssertCenter(580);
+        }
+
+        private void AssertCenter(int expected)
+        {
+            var pixels = Pixels();
+            int left = _target.width, right = -1;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                if (pixels[i].r < 32) continue;
+                left = Math.Min(left, i % _target.width);
+                right = Math.Max(right, i % _target.width);
+            }
+            Assert.Greater(right, left);
+            Assert.AreEqual(expected, (left + right) * 0.5f, 3f);
+        }
+
+        [Test]
+        public void RuntimeReusesOneRendererAcrossBursts()
+        {
+            var canvas = DamageCanvas();
+            using (var presenter = new BattleDamageTextPresenter(_camera, canvas, _font, 24))
+            {
+                var node = canvas.transform.GetChild(0);
+                var renderer = node.GetComponent<CanvasRenderer>();
+                foreach (int count in new[] { 350, 1000, 350 })
+                {
+                    for (int i = 0; i < count; i++)
+                        presenter.Show(1000 + i, new Vector3(i % 25 * 30 - 360, i / 25 * 10 - 200), 1);
+                    presenter.Tick(0);
+                    Render();
+                    Assert.AreEqual(count, presenter.Count);
+                    Assert.AreEqual(count * 16, renderer.GetMesh().vertexCount);
+                    Assert.AreEqual(1, canvas.GetComponentsInChildren<CanvasRenderer>().Length);
+                    Assert.IsTrue(Array.Exists(Pixels(), p => p.r > 32));
+                    presenter.Clear();
+                    Render();
+                    Assert.AreEqual(0, presenter.Count);
+                    Assert.IsFalse(Array.Exists(Pixels(), p => p.r != 0));
+                }
+            }
+            Assert.AreEqual(0, canvas.transform.childCount);
+            Assert.IsTrue(_font && _font.atlasTexture);
+        }
+
+        [Test]
+        public void PopRiseAndFadeUseTheSameLifetime()
+        {
+            var canvas = DamageCanvas();
+            using var presenter = new BattleDamageTextPresenter(_camera, canvas, _font, 24);
+            var style = new DamageTextStyle();
+            presenter.Show(150, Vector3.zero, style);
+            var renderer = canvas.GetComponentInChildren<CanvasRenderer>();
+            (float width, float y, byte alpha, int brightness) Frame(float delta)
+            {
+                presenter.Tick(delta);
+                Render();
+                var mesh = renderer.GetMesh();
+                int brightness = 0;
+                foreach (var pixel in Pixels()) brightness += pixel.r;
+                return (mesh.bounds.size.x, mesh.bounds.center.y, mesh.colors32[0].a, brightness);
+            }
+
+            var start = Frame(0);
+            var peak = Frame(0.07f);
+            var settled = Frame(0.07f);
+            var hold = Frame(0.28f);
+            var fading = Frame(0.2f);
+            Assert.That(start.width / settled.width, Is.EqualTo(0.7f).Within(0.01f));
+            Assert.That(peak.width / settled.width, Is.EqualTo(1.25f).Within(0.01f));
+            Assert.That(hold.y - settled.y, Is.EqualTo(24f).Within(0.1f));
+            Assert.AreEqual(255, hold.alpha);
+            Assert.Greater(fading.y, hold.y);
+            Assert.That((int)fading.alpha, Is.InRange(1, 127));
+            Assert.Greater(hold.brightness, fading.brightness);
+            Assert.Greater(fading.brightness, 0);
+            Assert.AreEqual(fading, Frame(0));
+            presenter.Tick(1);
+            Render();
+            Assert.IsFalse(Array.Exists(Pixels(), p => p.r != 0));
+        }
+
+        [Test]
+        public void SerializedStylesMixOnOneMeshAndKeepIndependentAges()
+        {
+            var styles = ScriptableObject.CreateInstance<DamageTextStyles>();
+            try
+            {
+                var settings = new SerializedObject(styles);
+                settings.FindProperty("Font").objectReferenceValue = _font;
+                settings.FindProperty("Normal.Duration").floatValue = 1;
+                settings.FindProperty("Normal.Travel").animationCurveValue = AnimationCurve.Linear(0, 0, 1, 0.5f);
+                settings.FindProperty("Normal.Scale").animationCurveValue = AnimationCurve.Constant(0, 1, 1);
+                settings.FindProperty("Normal.Opacity").animationCurveValue = AnimationCurve.Linear(0, 1, 1, 0);
+                settings.FindProperty("Emphasis.HorizontalSpread").floatValue = 0;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+                var canvas = DamageCanvas();
+                using var presenter = new BattleDamageTextPresenter(_camera, canvas, styles);
+                presenter.Show(88, Vector3.left * 150, styles.Normal);
+                presenter.Tick(0);
+                var renderer = canvas.GetComponentInChildren<CanvasRenderer>();
+                float initial = renderer.GetMesh().vertices[0].y;
+                presenter.Tick(0.25f);
+                presenter.Show(88, Vector3.right * 150, styles.Emphasis);
+                presenter.Tick(0.25f);
+                Render();
+                var mesh = renderer.GetMesh();
+                var vertices = mesh.vertices;
+                Assert.That(vertices[0].y - initial, Is.EqualTo(15).Within(0.1));
+                Assert.That((vertices[10].x - vertices[8].x) / (vertices[2].x - vertices[0].x), Is.EqualTo(1.3f).Within(0.01f));
+                Assert.That((int)mesh.colors32[0].a, Is.InRange(127, 128));
+                Assert.AreEqual(new Color32(255, 0, 0, 255), mesh.colors32[8]);
+                int white = 0, red = 0;
+                var pixels = Pixels();
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    var p = pixels[i];
+                    if (i % _target.width < 480 && p.r > 32 && p.r == p.g && p.g == p.b) white++;
+                    if (i % _target.width > 480 && p.r > 32 && p.g == 0 && p.b == 0) red++;
+                }
+                Assert.Greater(white, 10);
+                Assert.Greater(red, 10);
+                presenter.Tick(0.47f);
+                Assert.AreEqual(1, presenter.Count);
+                Assert.AreEqual(8, renderer.GetMesh().vertexCount);
+                presenter.Tick(0.03f);
+                Assert.AreEqual(0, presenter.Count);
+            }
+            finally
+            {
+                Object.DestroyImmediate(styles);
+            }
+        }
+
+        [Test]
+        public void RepeatedAreaHitsSpreadWithoutChangingSharedRandomState()
+        {
+            var canvas = DamageCanvas();
+            using var presenter = new BattleDamageTextPresenter(_camera, canvas, _font, 24);
+            var style = new DamageTextStyle();
+            var renderer = canvas.GetComponentInChildren<CanvasRenderer>();
+            var state = UnityEngine.Random.state;
+            for (int hit = 0; hit < 14; hit++)
+                for (int target = 0; target < 25; target++)
+                    presenter.Show(150, new Vector3(target % 5 * 80, target / 5 * 80), style);
+            presenter.Tick(0.35f);
+            Assert.AreEqual(state, UnityEngine.Random.state);
+            Render();
+            var vertices = renderer.GetMesh().vertices;
+            Assert.AreEqual(350 * 12, vertices.Length);
+            Assert.AreEqual(1, canvas.GetComponentsInChildren<CanvasRenderer>().Length);
+            for (int target = 0; target < 25; target++)
+            {
+                float min = float.MaxValue, max = float.MinValue;
+                for (int hit = 0; hit < 14; hit++)
+                {
+                    float x = vertices[(hit * 25 + target) * 12].x;
+                    min = Mathf.Min(min, x);
+                    max = Mathf.Max(max, x);
+                }
+                Assert.That(max - min, Is.InRange(20f, 36.01f));
+            }
+            presenter.Clear();
+            presenter.Show(150, Vector3.zero, style);
+            presenter.Tick(0.35f);
+            Assert.AreEqual(vertices[0], renderer.GetMesh().vertices[0]);
+            presenter.Tick(0.35f);
+            Assert.AreEqual(0, presenter.Count);
+        }
+
+        [Test]
+        public void SummaryRendersBothRowsPulsesAndFadesWithoutBlockingInput()
+        {
+            var canvas = DamageCanvas();
+            var captions = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetRaw/Fonts/SourceHanSansSC-Regular.otf");
+            using (var summary = new BattleComboPresenter(canvas, _font, captions))
+            {
+                var group = canvas.GetComponentInChildren<CanvasGroup>();
+                var hits = group.transform.Find("Hits").GetComponent<TextMeshProUGUI>();
+                var total = group.transform.Find("Total").GetComponent<TextMeshProUGUI>();
+                Assert.IsFalse(group.blocksRaycasts);
+                foreach (var text in group.GetComponentsInChildren<UnityEngine.UI.Graphic>()) Assert.IsFalse(text.raycastTarget);
+                summary.BeginAttack();
+                summary.Tick(0);
+                Assert.IsFalse(summary.Visible);
+                for (int i = 0; i < 126; i++) Assert.IsTrue(summary.TryRecord(i, 1500));
+                Assert.IsFalse(summary.TryRecord(125, 1500));
+                summary.Tick(0);
+                Render();
+                Assert.AreEqual("126", hits.text);
+                Assert.AreEqual("189000", total.text);
+                Assert.Greater(total.transform.localScale.x, 1);
+                summary.Tick(3);
+                Assert.AreEqual(1, group.alpha);
+                Assert.AreEqual(1, total.transform.localScale.x);
+                Render();
+                var frame = Pixels();
+                int top = 0, bottom = 0;
+                for (int i = 0; i < frame.Length; i++)
+                {
+                    if (frame[i].r < 160) continue;
+                    Assert.Greater(i % 960, 690);
+                    if (i / 960 > 194) top++; else bottom++;
+                }
+                Assert.Greater(top, 100);
+                Assert.Greater(bottom, 100);
+                summary.EndAttack();
+                summary.Tick(1.2f);
+                Assert.AreEqual(1, group.alpha);
+                summary.Tick(0.125f);
+                Assert.That(group.alpha, Is.EqualTo(0.5f).Within(0.001f));
+                summary.Tick(0.13f);
+                Render();
+                Assert.IsFalse(Array.Exists(Pixels(), pixel => pixel.r != 0));
+                Assert.AreEqual(189000, summary.Total);
+                summary.BeginAttack();
+                for (int i = 0; i < 1000; i++) summary.TryRecord(i, int.MaxValue);
+                summary.Tick(0);
+                Render();
+                Assert.AreEqual("2147483647000", total.text);
+                Assert.IsFalse(total.isTextOverflowing);
+                Assert.AreEqual(13, total.textInfo.characterCount);
+            }
+            Assert.AreEqual(0, canvas.transform.childCount);
         }
 
         /// <summary>一次固定容量的试验，生命周期不跨渲染方案。</summary>
@@ -258,15 +564,20 @@ namespace MechStorm.Presentation.Tests
                 for (int i = 0; i < count; i++) values[i] = (1000 + (i * 137 + 324) % 9000).ToString();
                 var reference = Measure(false, values);
                 var combined = Measure(true, values);
-                long visible = 0, difference = 0;
-                for (int i = 0; i < reference.Length; i++)
-                {
-                    visible += reference[i].r;
-                    difference += Math.Abs(reference[i].r - combined[i].r);
-                }
-                Assert.Greater(visible, 10000L, "节点画面为空");
-                Assert.Less(difference / (double)visible, 0.08, $"{count} 条数字的图像不一致");
+                AssertSameDigits(reference, combined);
             }
+        }
+
+        private static void AssertSameDigits(Color32[] reference, Color32[] combined)
+        {
+            long visible = 0, difference = 0;
+            for (int i = 0; i < reference.Length; i++)
+            {
+                visible += reference[i].r;
+                difference += Math.Abs(reference[i].r - combined[i].r);
+            }
+            Assert.Greater(visible, 10000L, "节点画面为空");
+            Assert.Less(difference / (double)visible, 0.08, "数字的图像不一致");
         }
 
         /// <summary>区分首次建批与热帧中位数，模拟间隔发射时逐帧核对存活量。</summary>

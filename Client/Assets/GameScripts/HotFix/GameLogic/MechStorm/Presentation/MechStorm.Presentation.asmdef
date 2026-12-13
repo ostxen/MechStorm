@@ -2,6 +2,7 @@
     "name": "MechStorm.Presentation",
     "rootNamespace": "MechStorm.Presentation",
     "references": [
+        "GUID:6055be8ebefd69e48b49212b09b47b2f",
         "GUID:3c6b6bbfead94374fb3c2c3eb39f7fd8",
         "GUID:7d31d11ba62f20b4d89380d87c02f0e4"
     ],
