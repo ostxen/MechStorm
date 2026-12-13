@@ -1,5 +1,9 @@
 # MechStorm 开发进度
 
+### P1.4-A 战斗伤害反馈渲染对照（2026-12-13）
+- [九档基线与选型](BATTLE_DAMAGE_FEEDBACK_TASKS.md)：局部数字采用集中动态 Mesh 复用 TMP 图集，主要降低批量建节点开销，并非热帧全面更快。仅 Editor 测试，尚无正式飘字、连击或结算改动。
+- 首轮单条画面差异 35.04%，修正三角形索引后 [专项复验](.codex/runs/20261213T145642Z-8fab6f8e/report.md) 1/1 通过。MechAnimationLab 未变脏；未做设备性能、Frame Debugger 或人工视觉验收。下一步 P1.4-B 基础绘制。
+
 ### PlayableAnimation 第六批：AnimationClipConfig 和 AnimationClipLibrary（2026-12-13）
 - 单条配置合并为 AnimationClipConfig，既可独立播放，也可由 AnimationClipLibrary 按 ID 管理。七库 28 条扁平迁移，保留资源与脚本 GUID。[专项记录](PLAYABLE_ANIMATION_TASKS.md)。
 - [动画 82/82](.codex/runs/20261213T100400Z-53436243/report.md)、[序列及生成 40/40](.codex/runs/20261213T100713Z-eb639f08/report.md)、[关卡 1 1/1](.codex/runs/20261213T101022Z-21c0b96d/report.md)。编辑器已退出 Play，MechAnimationLab 无脏标记。未人工视觉验收、保存场景或 Prefab、打包或提交。
