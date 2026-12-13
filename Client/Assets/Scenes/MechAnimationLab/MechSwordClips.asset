@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 752aecd6026894c429664716ffcac7be, type: 3}
+  m_Name: MechSwordClips
+  m_EditorClassIdentifier:
+  _entries:
+  - _animationId: Sword.Idle
+    _clip: {fileID: 7400000, guid: 39048ae2454ec3744a251f993d77e2a7, type: 3}
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Sword.Walk
+    _clip: {fileID: 7400000, guid: 4757b649b59c2894c9de8dd437ceb74a, type: 3}
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Sword.Attack01
+    _clip: {fileID: 7400000, guid: 51560fff94db26a4d9740bd73681cd27, type: 3}
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Sword.Attack02
+    _clip: {fileID: 7400000, guid: ca222832b189eb44b8e04d9b863cb144, type: 3}
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Sword.Combo01
+    _clip: {fileID: 7400000, guid: 24287e03ab7b0764a952b272b0f27d35, type: 3}
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []

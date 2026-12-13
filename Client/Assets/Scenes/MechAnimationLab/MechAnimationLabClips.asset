@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 752aecd6026894c429664716ffcac7be, type: 3}
+  m_Name: MechAnimationLabClips
+  m_EditorClassIdentifier: 
+  _entries:
+  - _animationId: Idle.Empty
+    _clip: {fileID: 7400000, guid: e1e9fe2c11f5a0d41a5e339d8c9fff64, type: 3}
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Idle.Armed
+    _clip: {fileID: 7400000, guid: d27adfefb1fbc12498b4807a0e5a331b, type: 3}
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Walk.Armed
+    _clip: {fileID: 7400000, guid: f4d8e0b02928bcb4ba10f625f943d86a, type: 3}
+    _defaults:
+      WrapMode: 2
+      Speed: 1
+      RestartOnPlay: 0
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
+  - _animationId: Shoot
+    _clip: {fileID: 7400000, guid: c56dd093cb0a9eb418f040fd7e4e2b96, type: 3}
+    _defaults:
+      WrapMode: 1
+      Speed: 1
+      RestartOnPlay: 1
+      FadeDuration: 0.1
+      FadeCurve: 0
+      TransitionRules: []
