@@ -49,6 +49,7 @@ namespace GameLogic
             UpdateBattleFlow();
             // 输入和目标同步后再推进镜头；阶段内提前返回不阻断已接受的缓动，加载期间Runtime可为空。
             _runtime?.TickCamera(UnityEngine.Time.unscaledDeltaTime);
+            _runtime?.TickDamageFeedback(Time.deltaTime, Time.unscaledDeltaTime);
         }
 
         private bool IsCurrent(CancellationTokenSource lifetime)
@@ -158,6 +159,7 @@ namespace GameLogic
             }
             await _hud.InitializeActionsAsync(maxAbilityCount);
             cancellationToken.ThrowIfCancellationRequested();
+            _runtime.BindDamageFeedback(_hud.Canvas);
             _hudPresenter = new BattleHUDPresenter(_runtime.Session, _runtime.InteractionController,
                 _runtime.UnitStatusPresenter, _hud, CanAcceptBattleInput);
         }

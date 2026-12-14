@@ -3,6 +3,10 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using GameLogic;
+using MechStorm.Battle.Actions;
+using MechStorm.Battle.Statistics;
+using MechStorm.Presentation.Cameras;
+using MechStorm.Presentation.Units;
 using MechStorm.Runtime;
 using NUnit.Framework;
 using TEngine.Extensions.PlayableAnimation;
@@ -83,14 +87,129 @@ namespace MechStorm.Config.Tests
             yield return Click<MainUI>("m_btnPlay");
             yield return Until(() => Window<BattlePreparationUI>() != null && Field<Action>(Window<BattlePreparationUI>(), "MenuRequested") != null, "重新出战");
             battle = (ProcedureBattle)Field<Action>(Window<BattlePreparationUI>(), "MenuRequested").Target;
-            yield return PlayTurns(battle, true);
-            yield return Until(() => Window<BattlePreparationUI>() != null && Field<Action>(Window<BattlePreparationUI>(), "MenuRequested") != null, "中断后重新准备");
+            yield return CheckFeedbackEdges(battle);
+            foreach (var interruption in new[] { Interrupt.BeforeHit, Interrupt.AfterHit, Interrupt.Retreat })
+            {
+                yield return Until(() => Window<BattlePreparationUI>() != null && Field<Action>(Window<BattlePreparationUI>(), "MenuRequested") != null, "中断后重新准备");
+                battle = (ProcedureBattle)Field<Action>(Window<BattlePreparationUI>(), "MenuRequested").Target;
+                yield return PlayTurns(battle, interruption);
+                if (interruption == Interrupt.Retreat)
+                {
+                    yield return Until(() => Window<MainUI>() != null, "命中后撤退");
+                    yield return Click<MainUI>("m_btnPlay");
+                }
+            }
+            yield return Until(() => Window<BattlePreparationUI>() != null && Field<Action>(Window<BattlePreparationUI>(), "MenuRequested") != null, "完整对局准备");
             battle = (ProcedureBattle)Field<Action>(Window<BattlePreparationUI>(), "MenuRequested").Target;
-            yield return PlayTurns(battle, false);
+            yield return PlayTurns(battle, Interrupt.None);
         }
 
-        /// <summary>先在第一次攻击起手后强制重战，再独立运行完整对局。</summary>
-        private static IEnumerator PlayTurns(ProcedureBattle battle, bool interrupt)
+        /// <summary>隔离模拟结果与正式对局，避免模拟序号占用后续真实攻击。</summary>
+        private static IEnumerator CheckFeedbackEdges(ProcedureBattle battle)
+        {
+            yield return Click<BattlePreparationUI>("m_btnEnterBattle");
+            yield return Until(() => battle.CurrentPhase == BattleFlowPhase.Playing, "输入隔离");
+            var runtime = Field<BattleRuntime>(battle, "_runtime");
+            var actor = runtime.Session.CurrentCombatUnit;
+            var target = runtime.Level.Units.Single(u => u.UnitId == 3);
+            var hud = Field<BattleHUDPresenter>(battle, "_hudPresenter");
+            var digits = Field<BattleDamageTextPresenter>(runtime, "_damageText");
+            var combo = Field<BattleComboPresenter>(runtime, "_combo");
+            bool Allows(string method) => (bool)typeof(ProcedureBattle).GetMethod(method, Instance).Invoke(battle, null);
+            yield return Click<BattleHUDUI>("_menu");
+            yield return Until(() => Field<BattleMenuUI>(battle, "_battleMenu") != null, "战斗菜单");
+            Assert.IsFalse(Allows("CanAcceptPointerInput"));
+            yield return Click<BattleMenuUI>("m_btnSettings");
+            yield return Until(() => Window<SettingsUI>() != null, "设置");
+            Assert.IsFalse(Allows("CanAcceptPointerInput"));
+            Assert.IsFalse(Allows("CanAcceptCameraInput"));
+            typeof(BattleHUDPresenter).GetMethod("OnStandbyRequested", Instance).Invoke(hud, null);
+            Assert.AreSame(actor, runtime.Session.CurrentCombatUnit);
+            yield return Click<SettingsUI>("m_btnClose");
+            yield return Click<BattleMenuUI>("m_btnClose");
+            yield return Until(() => Allows("CanAcceptPointerInput"), "菜单关闭后恢复棋盘输入");
+
+            var controller = runtime.InteractionController;
+            Assert.IsTrue(controller.SelectBasicAttack());
+            controller.CancelActionSelection();
+            Assert.IsFalse(controller.CanConfirmSelectedAction);
+            Assert.IsFalse(runtime.Session.AttackTargetCombatUnit(actor).IsSuccess);
+            Assert.Zero(combo.Consumed);
+            Assert.Zero(digits.Count);
+            int durability = target.MechRuntime.CurrentDurability;
+            int logs = runtime.Session.ActionLogs.Count;
+            var play = typeof(BattleRuntime).GetMethod("PlayAttackResult", Instance);
+            var animations = Field<IDictionary>(runtime, "_animations");
+            var zero = BattleActionResult.AttackSucceeded(100, actor, target, durability, durability);
+            play.Invoke(runtime, new object[] { zero });
+            Assert.Zero(digits.Count);
+            yield return Until(() => digits.Count == 1, "零伤命中");
+            Assert.AreEqual("0", Field<string>(Field<IList>(digits, "_entries")[0], "Digits"));
+            Assert.IsNull(Field<AnimationStateHandle>(animations[target], "_fullBodyAction"));
+            Assert.IsFalse(combo.Visible);
+            Assert.Zero(combo.Count);
+            Assert.Zero(combo.Total);
+            yield return Until(() => !runtime.IsPresentingAction && digits.Count == 0, "零伤动画结束");
+
+            // 只清除本场运行时的标记引用，不改序列或技能资产。
+            typeof(BattleRuntime).GetField("_dualSwordHit", Instance).SetValue(runtime, null);
+            play.Invoke(runtime, new object[] { BattleActionResult.AttackSucceeded(101, actor, target, 200, 80) });
+            Assert.IsNull(Field<object>(runtime, "_pendingHit"));
+            Assert.AreEqual(120, combo.Total);
+            Assert.AreEqual(1, digits.Count);
+            Assert.AreEqual("120", Field<string>(Field<IList>(digits, "_entries")[0], "Digits"));
+            CheckProjections(runtime, digits, target);
+            yield return Until(() => !runtime.IsPresentingAction && digits.Count == 0, "即时反馈结束");
+            play.Invoke(runtime, new object[] { BattleActionResult.AttackSucceeded(102, actor, target, 80, 0) });
+            Assert.AreEqual(80, combo.Total);
+            Assert.AreEqual(1, combo.Count);
+            Assert.AreEqual("80", Field<string>(Field<IList>(digits, "_entries")[0], "Digits"));
+            Assert.AreEqual("Common.Death", Field<AnimationStateHandle>(animations[target], "_fullBodyAction").Id.Value);
+            Assert.AreEqual(durability, target.MechRuntime.CurrentDurability);
+            Assert.AreEqual(logs, runtime.Session.ActionLogs.Count);
+            typeof(ProcedureBattle).GetMethod("RestartBattle", Instance).Invoke(battle, null);
+        }
+
+        /// <summary>锁定数字年龄，在同一命中快照上检查八档方向和远近极限。</summary>
+        private static void CheckProjections(BattleRuntime runtime, BattleDamageTextPresenter digits, MechStorm.Battle.Units.CombatUnit target)
+        {
+            var camera = runtime.CameraController;
+            var settings = Field<BattleCameraSettings>(camera, "_settings");
+            var anchor = runtime.HealthBarAnchors[target].position;
+            var renderer = Field<object>(digits, "_renderer");
+            var rect = Field<RectTransform>(renderer, "_rect");
+            var canvas = Field<Canvas>(renderer, "_canvas").rootCanvas;
+            var uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            camera.SynchronizeActor(target);
+            float width = 0;
+            foreach (float scroll in new[] { 1000f, -1000f })
+            {
+                camera.Zoom(scroll);
+                Assert.AreEqual(scroll > 0 ? settings.MinDistance : settings.MaxDistance, camera.Distance);
+                for (int i = 0; i < 8; i++)
+                {
+                    camera.Tick(settings.TransitionDuration);
+                    digits.Tick(0);
+                    var screen = runtime.BattleCamera.WorldToScreenPoint(anchor);
+                    Assert.Greater(screen.z, 0);
+                    Assert.IsTrue(RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, screen, uiCamera, out var local));
+                    var mesh = rect.GetComponent<CanvasRenderer>().GetMesh();
+                    Assert.AreEqual(12, mesh.vertexCount);
+                    if (width == 0) width = mesh.bounds.size.x;
+                    Assert.Greater(width, 0);
+                    Assert.AreEqual(width, mesh.bounds.size.x, 0.1f);
+                    Assert.AreEqual(local.x, mesh.bounds.center.x, 5f);
+                    Assert.AreEqual(local.y + 24, mesh.bounds.center.y, 8f);
+                    camera.Rotate(1);
+                }
+            }
+        }
+
+        /// <summary>菜单在表现期间禁用，通过流程入口模拟中断。</summary>
+        private enum Interrupt { None, BeforeHit, AfterHit, Retreat }
+
+        /// <summary>每场从相同的行动序号开始，旧场的去重状态不能带入新场。</summary>
+        private static IEnumerator PlayTurns(ProcedureBattle battle, Interrupt interrupt)
         {
             yield return Click<BattlePreparationUI>("m_btnEnterBattle");
             yield return Until(() => battle.CurrentPhase == BattleFlowPhase.Playing, "首回合");
@@ -100,6 +219,16 @@ namespace MechStorm.Config.Tests
             var session = runtime.Session;
             var camera = runtime.CameraController;
             var animations = Field<IDictionary>(runtime, "_animations");
+            var digits = Field<BattleDamageTextPresenter>(runtime, "_damageText");
+            var combo = Field<BattleComboPresenter>(runtime, "_combo");
+            var canvas = Field<BattleHUDUI>(battle, "_hud").Canvas;
+            var numbers = canvas.transform.Find("BattleDamageText").GetComponent<CanvasRenderer>();
+            var summary = canvas.transform.Find("BattleCombo").GetComponent<CanvasGroup>();
+            Assert.IsFalse(summary.blocksRaycasts || summary.interactable);
+            Assert.Zero(digits.Count);
+            Assert.Zero(combo.Consumed);
+            var damages = new[] { 150, 50, 150, 150 };
+            bool releasedWithSummary = false;
             int delayedHits = 0;
             var canInput = Field<Func<bool>>(hud, "_canAcceptInput");
             var confirm = hud.GetType().GetMethod("OnConfirmRequested", Instance);
@@ -163,9 +292,13 @@ namespace MechStorm.Config.Tests
                 unitClick.Invoke(controller, new object[] { actor, target });
                 Assert.IsTrue(controller.CanConfirmSelectedAction, controller.LastRejectionReason);
                 var before = camera.Focus;
+                int ap = actor.PilotRuntime.CurrentActionPoint;
+                int cost = skill == 0 ? actor.Mech.BasicAttack.ActionPointCost : controller.SelectedAction.Ability.ActionPointCost;
                 confirm.Invoke(hud, null);
                 var result = controller.LastActionResult;
                 Assert.IsTrue(result.IsSuccess);
+                Assert.AreEqual(ap - cost, result.ActionPointAfter);
+                Assert.AreEqual(result.DurabilityAfter == 0, target.IsDead());
                 Assert.IsTrue(runtime.IsPresentingAction);
                 Assert.AreEqual(skill, result.AbilityId ?? 0);
                 Assert.AreEqual(turns.Length - 1 == i, session.IsBattleEnded);
@@ -179,10 +312,12 @@ namespace MechStorm.Config.Tests
                 if (dualSword)
                 {
                     Assert.IsNull(Field<AnimationStateHandle>(victim, "_fullBodyAction"), "起手不应受击");
+                    Assert.Zero(combo.Consumed);
+                    Assert.IsFalse(combo.Visible);
                     AssertBar(result.DurabilityBefore.Value);
                 }
                 var player = Field<PlayableAnimationController>(animations[actor], "_player");
-                if (interrupt && dualSword)
+                if (interrupt == Interrupt.BeforeHit && dualSword)
                 {
                     // 正常菜单在表现中禁用，直接调用相同的流程退出入口以覆盖中断窗口。
                     var root = runtime.UnitRoot;
@@ -191,7 +326,7 @@ namespace MechStorm.Config.Tests
                     battle.GetType().GetMethod("RestartBattle", Instance).Invoke(battle, null);
                     Assert.IsNull(Field<object>(runtime, "_pendingHit"));
                     Assert.IsFalse(Field<Delegate>(attack, "MarkerReached")?.GetInvocationList().Any(d => d.Target == runtime) == true);
-                    yield return Until(() => root == null, "命中前重战释放旧模型");
+                    yield return Until(() => root == null && !numbers && !summary, "命中前重战释放旧模型及反馈");
                     Debug.Log("命中前重战：待处理结果与事件订阅已释放");
                     yield break;
                 }
@@ -217,6 +352,7 @@ namespace MechStorm.Config.Tests
                     AssertBar(result.DurabilityAfter.Value);
                 }
                 AnimationStateHandle impact = null;
+                float observedHit = 0;
                 float previousImpactTime = 0;
                 float limit = Time.realtimeSinceStartup + 10;
                 while (runtime.IsPresentingAction)
@@ -227,6 +363,28 @@ namespace MechStorm.Config.Tests
                         if (impact == null)
                         {
                             impact = current;
+                            observedHit = Time.unscaledTime;
+                            int expected = damages[delayedHits];
+                            Assert.AreEqual(expected, result.DurabilityBefore - result.DurabilityAfter);
+                            ((BattleHUDPresenter)hud).RefreshIfChanged(true);
+                            runtime.GetType().GetMethod("PlayAttackResult", Instance).Invoke(runtime, new object[] { result });
+                            Assert.AreEqual(1, combo.Consumed);
+                            Assert.AreEqual(1, combo.Count);
+                            Assert.AreEqual(expected, combo.Total);
+                            Assert.IsTrue(combo.Visible && summary.gameObject.activeInHierarchy);
+                            Assert.AreEqual(1, digits.Count);
+                            Assert.AreEqual(expected.ToString(), Field<string>(Field<IList>(digits, "_entries")[0], "Digits"));
+                            Assert.AreEqual(expected.ToString().Length * 4, numbers.GetMesh().vertexCount);
+                            if (interrupt == Interrupt.AfterHit || interrupt == Interrupt.Retreat)
+                            {
+                                var root = runtime.UnitRoot;
+                                string method = interrupt == Interrupt.Retreat ? "ReturnToMain" : "RestartBattle";
+                                battle.GetType().GetMethod(method, Instance).Invoke(battle, null);
+                                Assert.Zero(digits.Count);
+                                Assert.IsNull(runtime.Session);
+                                yield return Until(() => !root && !numbers && !summary, "命中后中断释放反馈");
+                                yield break;
+                            }
                             Assert.AreEqual(result.DurabilityAfter == 0 ? "Common.Death" : "Common.Hit", impact.Id.Value);
                             if (dualSword)
                             {
@@ -255,12 +413,24 @@ namespace MechStorm.Config.Tests
                 AssertBar(result.DurabilityAfter.Value);
                 Assert.IsTrue(attack.IsComplete, "攻击未完成便已放行");
                 Assert.IsTrue(impact.IsComplete, "受击或死亡未完成便已放行");
+                if (session.IsBattleEnded)
+                {
+                    Assert.IsFalse(combo.Visible);
+                    Assert.Zero(digits.Count);
+                    Assert.GreaterOrEqual(Time.unscaledTime - observedHit, 1.44f, "最后一击的统计未完整保留和淡出");
+                }
+                else releasedWithSummary |= combo.Visible;
             }
+            Assert.IsTrue(releasedWithSummary, "普通行动不应等待汇总消失");
             Assert.AreEqual(4, delayedHits, "两台机兵各复用两次双剑攻击");
             yield return Until(() => battle.CurrentPhase == BattleFlowPhase.Result && Window<BattleResultUI>() != null, "结算");
+            var stats = Field<BattleStatisticsReport>(battle, "_statisticsReport").Units.OrderBy(u => u.UnitId).ToArray();
+            CollectionAssert.AreEqual(new[] { 300, 200, 0, 0 }, stats.Select(u => u.DamageDealt));
+            CollectionAssert.AreEqual(new[] { 0, 0, 200, 300 }, stats.Select(u => u.DamageTaken));
+            CollectionAssert.AreEqual(new[] { 0, 2, 0, 0 }, stats.Select(u => u.KillCount));
             var finalRoot = runtime.UnitRoot;
             yield return Click<BattleResultUI>("_backgroundButton", "ExitRequested");
-            yield return Until(() => Window<MainUI>() != null && finalRoot == null, "胜利返回");
+            yield return Until(() => Window<MainUI>() != null && finalRoot == null && !numbers && !summary, "胜利返回");
         }
     }
 }

@@ -16,6 +16,7 @@ using MechStorm.Presentation.Cameras;
 using MechStorm.Presentation.Interaction;
 using MechStorm.Presentation.Input;
 using MechStorm.Presentation.Units;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -46,6 +47,18 @@ namespace MechStorm.Runtime
         private AnimationEventMarker _dualSwordHit;
         /// <summary>战斗行动串行，只有本次攻击者的标记能消费已结算结果。</summary>
         private (AnimationStateHandle attack, BattleActionResult result)? _pendingHit;
+        /// <summary>本场行动严格递增，重投旧结果不能重新开始一次连击。</summary>
+        private int _lastAttackSequence;
+        /// <summary>动态图集和中文标签共用同一份源字体。</summary>
+        private TMP_FontAsset _damageFont;
+        /// <summary>没有权威伤害类型时只使用普通样式。</summary>
+        private readonly DamageTextStyle _damageStyle = new();
+        /// <summary>挂在本场 HUD 上的局部数字。</summary>
+        private BattleDamageTextPresenter _damageText;
+        /// <summary>单次攻击的全局汇总。</summary>
+        private BattleComboPresenter _combo;
+        /// <summary>命中帧已经提交首帧，不能再扣掉命中之前的帧时间。</summary>
+        private int _hitFrame = -1;
         /// <summary>按地址持有本场武器动作库，每个资源只释放一次。</summary>
         private readonly Dictionary<string, AnimationClipLibrary> _weaponLibraries = new();
         private bool _disposed;
@@ -145,8 +158,24 @@ namespace MechStorm.Runtime
             {
                 foreach (var animation in _animations.Values)
                     if (animation.IsPresenting) return true;
-                return false;
+                // 普通行动不等待飘字；终局才等最后一击的数字和汇总自然结束。
+                return Session.IsBattleEnded && (_combo.Visible || _damageText.Count > 0);
             }
+        }
+
+        /// <summary>复用战斗窗口画布，不让每个单位各自持有一份屏幕 UI。</summary>
+        public void BindDamageFeedback(Canvas canvas)
+        {
+            _damageText = new BattleDamageTextPresenter(BattleCamera, canvas, _damageFont, 32);
+            _combo = new BattleComboPresenter(canvas, _damageFont, _damageFont.sourceFontFile);
+        }
+
+        /// <summary>镜头推进后重新投影，回合提示期间也让上一击自然结束。</summary>
+        public void TickDamageFeedback(float deltaTime, float unscaledDeltaTime)
+        {
+            if (_hitFrame == Time.frameCount) return;
+            _damageText?.Tick(deltaTime);
+            _combo?.Tick(unscaledDeltaTime);
         }
 
         public void Tick(bool acceptInput)
@@ -257,6 +286,12 @@ namespace MechStorm.Runtime
                 unitVisual.PositionRequested += animation.MoveTo;
             }
             UnitStatusPresenter = new BattleUnitStatusPresenter(_healthBarAnchors, BattleCamera, () => _pendingHit?.result.TargetUnit);
+            _damageFont = await GameModule.Resource.LoadAssetAsync<TMP_FontAsset>("SourceHanSansSC-Regular SDF-Fallback", cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_damageFont || !_damageFont.sourceFontFile)
+                throw new InvalidOperationException("战斗伤害反馈缺少思源黑体动态图集或源字体。");
+            // 构建时可能清空动态字形，集中绘制前确保数字已进入主图集。
+            if (!_damageFont.HasCharacters("0123456789")) _damageFont.TryAddCharacters("0123456789");
         }
 
         /// <summary>按“动作族.动作”约定加载本场用到的库，并验证动作键。</summary>
@@ -290,16 +325,18 @@ namespace MechStorm.Runtime
         /// <summary>攻击者使用技能动作，目标按实际结算播放受击或死亡。</summary>
         private void PlayAttackResult(BattleActionResult result)
         {
+            if (result.Sequence <= _lastAttackSequence) return;
+            _lastAttackSequence = result.Sequence;
+            _combo.BeginAttack();
             var skill = result.AbilityId.HasValue ? ConfigSystem.Instance.Tables.TbSkill.Get(result.AbilityId.Value)
                 : Level.BasicSkillsByUnitId[result.ActorUnit.UnitId];
             var id = new AnimationId(skill.AttackAnimationKey);
             var actor = _animations[result.ActorUnit];
             var marker = id == Animations.DualSword.Attack01 ? _dualSwordHit : null;
             var attack = actor.PlayAttack(_attackClips[id], id, marker);
-            if (result.DurabilityAfter >= result.DurabilityBefore) return;
             if (marker == null)
             {
-                _animations[result.TargetUnit].PlayImpact(result.DurabilityAfter == 0);
+                PresentHit(result);
                 return;
             }
             _pendingHit = (attack, result);
@@ -312,6 +349,20 @@ namespace MechStorm.Runtime
             if (record.Marker != _dualSwordHit) return;
             var result = _pendingHit.Value.result;
             ClearPendingHit();
+            PresentHit(result);
+        }
+
+        /// <summary>当前一次攻击只有一条结算记录，动画标记和即时路径共用同一消费点。</summary>
+        private void PresentHit(BattleActionResult result)
+        {
+            int damage = result.DurabilityBefore.Value - result.DurabilityAfter.Value;
+            if (!_combo.TryRecord(result.Sequence, damage)) return;
+            _damageText.Show(damage, _healthBarAnchors[result.TargetUnit].position, _damageStyle);
+            _combo.EndAttack();
+            _hitFrame = Time.frameCount;
+            _damageText.Tick(0);
+            _combo.Tick(0);
+            if (damage == 0) return;
             _animations[result.TargetUnit].PlayImpact(result.DurabilityAfter == 0);
             UnitStatusPresenter.Refresh(result.TargetUnit);
         }
@@ -344,6 +395,12 @@ namespace MechStorm.Runtime
             // 交互状态随本场对象一并丢弃，释放时不再重画可能已经卸载的棋盘。
             if (InteractionController != null) InteractionController.AttackConfirmed -= PlayAttackResult;
             ClearPendingHit();
+            _damageText?.Dispose();
+            _combo?.Dispose();
+            _damageText = null;
+            _combo = null;
+            if (_damageFont) GameModule.Resource.UnloadAsset(_damageFont);
+            _damageFont = null;
             InteractionController = null;
             _boardInputReader = null;
             CameraController?.Dispose();

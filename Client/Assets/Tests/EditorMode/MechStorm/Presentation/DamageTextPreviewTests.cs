@@ -150,7 +150,9 @@ namespace MechStorm.Presentation.Tests
                 foreach (int speed in new[] { 1, 2, 3 })
                 {
                     p.Start(records, targets, 0.08, 3);
-                    for (int i = 0; i < 40; i++) p.Advance(0.05 * speed);
+                    for (int i = 0; i < 40; i++) p.Advance(0.05, speed);
+                    Assert.AreEqual(records.Count, p.Generated);
+                    Assert.Zero(p.Duplicates);
                     Assert.AreEqual(targets * 14, p.Combo);
                     Assert.AreEqual(targets * 140, p.Total);
                     Assert.AreEqual(targets * 9, p.Peak);
@@ -169,6 +171,73 @@ namespace MechStorm.Presentation.Tests
                 Assert.AreEqual((long)count * int.MaxValue, p.Total);
                 p.Advance(2);
                 Assert.AreEqual(count, p.Retired);
+            }
+        }
+
+        /// <summary>测量同一预览实例的生成和动画更新，不把输入准备、像素读回或断言算入帧耗时。</summary>
+        [Test]
+        public void MeasurePlaybackAndRecycling()
+        {
+            var p = _window.Playback;
+            var canvas = (Canvas)typeof(DamageTextPreviewWindow).GetField("_canvas",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(_window);
+            var renderer = canvas.transform.Find("BattleDamageText").GetComponent<CanvasRenderer>();
+            var nodes = canvas.GetComponentsInChildren<Transform>(true).Length;
+            var timer = new System.Diagnostics.Stopwatch();
+            var frames = new double[31];
+            Debug.Log($"DamageRun {SystemInfo.processorType} {SystemInfo.graphicsDeviceName} {_window.Preview.width}x{_window.Preview.height}");
+            foreach (int count in new[] { 1, 14, 70, 100, 126, 150, 350, 500, 1000 })
+            {
+                int targets = count % 14 == 0 ? count / 14 : Mathf.Min(25, count);
+                var records = new Record[count];
+                for (int i = 0; i < count; i++) records[i] = new Record(i, i / targets, i % targets, 1500);
+                foreach (double interval in count % 14 == 0 ? new[] { 0.08, 0.0 } : new[] { 0.0 })
+                {
+                    double first = 0;
+                    long firstBytes = 0;
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        long before = System.GC.GetAllocatedBytesForCurrentThread();
+                        timer.Restart();
+                        p.Start(records, targets, interval, 3);
+                        timer.Stop();
+                        long startBytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+                        if (pass == 0)
+                        {
+                            first = timer.Elapsed.TotalMilliseconds;
+                            firstBytes = startBytes;
+                        }
+                        // 间隔发射在首批开始回收前进入峰值，连续采样覆盖后续命中与回收。
+                        if (interval > 0) p.Advance(0.64);
+                        int peak = interval == 0 ? count : targets * 9;
+                        Assert.AreEqual(peak, p.Active);
+                        Assert.AreEqual(peak * 16, renderer.GetMesh().vertexCount);
+                        before = System.GC.GetAllocatedBytesForCurrentThread();
+                        for (int i = 0; i < frames.Length; i++)
+                        {
+                            timer.Restart();
+                            p.Advance(1.0 / 60);
+                            timer.Stop();
+                            frames[i] = timer.Elapsed.TotalMilliseconds;
+                        }
+                        long bytes = System.GC.GetAllocatedBytesForCurrentThread() - before;
+                        System.Array.Sort(frames);
+                        p.Advance(3);
+                        Assert.AreEqual(count, p.Generated);
+                        Assert.AreEqual(peak, p.Peak);
+                        Assert.AreEqual(count, p.Combo);
+                        Assert.AreEqual(1500L * count, p.Total);
+                        Assert.AreEqual(count, p.Retired);
+                        Assert.Zero(p.Lost);
+                        Assert.Zero(p.Duplicates);
+                        Assert.Zero(p.Active);
+                        Assert.Zero(renderer.GetMesh().vertexCount);
+                        Assert.IsFalse(p.Running || p.ShowingSummary);
+                        Assert.AreEqual(nodes, canvas.GetComponentsInChildren<Transform>(true).Length);
+                        if (pass == 1)
+                            Debug.Log($"DamageRun n={count} gap={interval} peak={peak} start={first:F3}ms/{firstBytes}B median={frames[15]:F3}ms max={frames[30]:F3}ms alloc31={bytes}B nodes={nodes}");
+                    }
+                }
             }
         }
     }
