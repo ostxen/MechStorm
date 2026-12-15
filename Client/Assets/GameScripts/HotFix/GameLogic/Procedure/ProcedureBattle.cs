@@ -159,7 +159,6 @@ namespace GameLogic
             }
             await _hud.InitializeActionsAsync(maxAbilityCount);
             cancellationToken.ThrowIfCancellationRequested();
-            _runtime.BindDamageFeedback(_hud.Canvas);
             _hudPresenter = new BattleHUDPresenter(_runtime.Session, _runtime.InteractionController,
                 _runtime.UnitStatusPresenter, _hud, CanAcceptBattleInput);
         }

@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using TMPro;
 using UnityEngine;
 
 namespace MechStorm.Presentation.Units
 {
     /// <summary>以命中时的世界位置为基准，不持有可能已被移除的目标。</summary>
-    public sealed class BattleDamageTextPresenter : IDisposable
+    public sealed class DamageTextPresenter : IDisposable
     {
         private struct Entry
         {
@@ -22,26 +21,35 @@ namespace MechStorm.Presentation.Units
 
         private readonly Camera _camera;
         private readonly DamageTextRenderer _renderer;
+        /// <summary>仅使用样式集构造时可覆盖单条样式的上浮轨迹。</summary>
+        private readonly DamageTextStyles _styles;
         private readonly List<Entry> _entries = new();
         private bool _layoutDirty;
         private float _nextLane;
 
         public int Count => _entries.Count;
 
-        /// <summary>画布、战斗相机及静态数字字体由外部持有，字号按画布单位计算。</summary>
-        public BattleDamageTextPresenter(Camera camera, Canvas canvas, TMP_FontAsset font, float fontSize)
-        {
-            _camera = camera;
-            _renderer = new DamageTextRenderer(canvas, font, fontSize);
-        }
+        private readonly float _fontSize;
 
-        public BattleDamageTextPresenter(Camera camera, Canvas canvas, DamageTextStyles styles)
-            : this(camera, canvas, styles.Font, styles.FontSize) { }
+        /// <summary>正式战斗使用单条样式，预览可叠加可编辑轨迹。</summary>
+        public DamageTextPresenter(Camera camera, DamageDigitAtlas digits, float width, float fontSize, DamageTextStyles styles = null)
+        {
+            if (fontSize <= 0) throw new ArgumentOutOfRangeException(nameof(fontSize));
+            _camera = camera;
+            _styles = styles;
+            _fontSize = fontSize;
+            styles?.Trajectory.Rebuild();
+            _renderer = new DamageTextRenderer(camera, width, digits, "BattleDamageText");
+        }
 
         /// <summary>同帧可追加多次，最后一次性 Tick(0) 提交，不消耗新数字的寿命。</summary>
         public void Show(int damage, Vector3 position, float duration) => Add(damage, position, duration, null);
 
-        public void Show(int damage, Vector3 position, DamageTextStyle style) => Add(damage, position, style.Duration, style);
+        public void Show(int damage, Vector3 position, DamageTextStyle style)
+        {
+            float lifetime = _styles?.Trajectory is { Path: DamageTextPath.Stages, Duration: > 0 } path ? path.Duration : style.Duration;
+            Add(damage, position, lifetime, style);
+        }
 
         private void Add(int damage, Vector3 position, float duration, DamageTextStyle style)
         {
@@ -82,21 +90,29 @@ namespace MechStorm.Presentation.Units
                 var style = entry.Style;
                 if (style == null)
                 {
-                    _renderer.Append(entry.Digits, screen, Vector2.zero, 1, 0, Color.white);
+                    _renderer.Append(entry.Digits, _renderer.Project(screen), _fontSize, 0, Color.white);
                     continue;
                 }
                 float t = entry.Elapsed / entry.Duration;
-                float travel = style.Travel.Evaluate(t);
                 var offset = style.SpawnOffset;
-                offset.x += entry.Lane * style.HorizontalSpread * (0.5f + 0.5f * travel);
-                offset.y += style.Rise * travel;
+                if (_styles?.Trajectory is { Path: not DamageTextPath.Original } trajectory)
+                {
+                    offset += trajectory.Sample(entry.Lane, t, entry.Elapsed);
+                }
+                else
+                {
+                    float travel = style.Travel.Evaluate(t);
+                    offset.x += entry.Lane * style.HorizontalSpread * (0.5f + 0.5f * travel);
+                    offset.y += style.Rise * travel;
+                }
                 var color = style.Tint;
                 color.a *= Mathf.Clamp01(style.Opacity.Evaluate(t));
                 float scale = Mathf.Max(0, style.Size * style.Scale.Evaluate(t));
-                _renderer.Append(entry.Digits, screen, offset, scale, style.CharacterSpacing, color);
+                _renderer.Append(entry.Digits, _renderer.Project(screen) + offset, _fontSize * scale, style.CharacterSpacing * scale, color);
             }
             _entries.RemoveRange(live, _entries.Count - live);
-            if (live == 0) _nextLane = 0;
+            // 预览段间隔可能长于寿命，保持同一轮下一段的方向序列，重播由 Clear 复位。
+            if (live == 0 && _styles == null) _nextLane = 0;
             _renderer.Submit(_layoutDirty);
             _layoutDirty = false;
         }

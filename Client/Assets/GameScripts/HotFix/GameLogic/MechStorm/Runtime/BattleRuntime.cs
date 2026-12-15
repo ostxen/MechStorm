@@ -16,7 +16,6 @@ using MechStorm.Presentation.Cameras;
 using MechStorm.Presentation.Interaction;
 using MechStorm.Presentation.Input;
 using MechStorm.Presentation.Units;
-using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -49,14 +48,16 @@ namespace MechStorm.Runtime
         private (AnimationStateHandle attack, BattleActionResult result)? _pendingHit;
         /// <summary>本场行动严格递增，重投旧结果不能重新开始一次连击。</summary>
         private int _lastAttackSequence;
-        /// <summary>动态图集和中文标签共用同一份源字体。</summary>
-        private TMP_FontAsset _damageFont;
-        /// <summary>没有权威伤害类型时只使用普通样式。</summary>
-        private readonly DamageTextStyle _damageStyle = new();
-        /// <summary>挂在本场 HUD 上的局部数字。</summary>
-        private BattleDamageTextPresenter _damageText;
+        /// <summary>只有中文标签使用源字体。</summary>
+        private Font _captionFont;
+        private readonly YooAsset.AssetHandle[] _digitHandles = new YooAsset.AssetHandle[10];
+        /// <summary>尚未创建配置时，本场持有临时默认样式，不归资源池管理。</summary>
+        private DamageTextStyles _damageStyles;
+        private bool _ownsDefaultStyles;
+        /// <summary>本场相机的局部数字。</summary>
+        private DamageTextPresenter _damageText;
         /// <summary>单次攻击的全局汇总。</summary>
-        private BattleComboPresenter _combo;
+        private DamageSummaryPresenter _damageSummary;
         /// <summary>命中帧已经提交首帧，不能再扣掉命中之前的帧时间。</summary>
         private int _hitFrame = -1;
         /// <summary>按地址持有本场武器动作库，每个资源只释放一次。</summary>
@@ -159,15 +160,8 @@ namespace MechStorm.Runtime
                 foreach (var animation in _animations.Values)
                     if (animation.IsPresenting) return true;
                 // 普通行动不等待飘字；终局才等最后一击的数字和汇总自然结束。
-                return Session.IsBattleEnded && (_combo.Visible || _damageText.Count > 0);
+                return Session.IsBattleEnded && (_damageSummary.Visible || _damageText.Count > 0);
             }
-        }
-
-        /// <summary>复用战斗窗口画布，不让每个单位各自持有一份屏幕 UI。</summary>
-        public void BindDamageFeedback(Canvas canvas)
-        {
-            _damageText = new BattleDamageTextPresenter(BattleCamera, canvas, _damageFont, 32);
-            _combo = new BattleComboPresenter(canvas, _damageFont, _damageFont.sourceFontFile);
         }
 
         /// <summary>镜头推进后重新投影，回合提示期间也让上一击自然结束。</summary>
@@ -175,7 +169,7 @@ namespace MechStorm.Runtime
         {
             if (_hitFrame == Time.frameCount) return;
             _damageText?.Tick(deltaTime);
-            _combo?.Tick(unscaledDeltaTime);
+            _damageSummary?.Tick(unscaledDeltaTime);
         }
 
         public void Tick(bool acceptInput)
@@ -286,12 +280,29 @@ namespace MechStorm.Runtime
                 unitVisual.PositionRequested += animation.MoveTo;
             }
             UnitStatusPresenter = new BattleUnitStatusPresenter(_healthBarAnchors, BattleCamera, () => _pendingHit?.result.TargetUnit);
-            _damageFont = await GameModule.Resource.LoadAssetAsync<TMP_FontAsset>("SourceHanSansSC-Regular SDF-Fallback", cancellationToken);
+            _ownsDefaultStyles = !GameModule.Resource.CheckLocationValid(DamageTextStyles.Address);
+            _damageStyles = _ownsDefaultStyles ? ScriptableObject.CreateInstance<DamageTextStyles>()
+                : await GameModule.Resource.LoadAssetAsync<DamageTextStyles>(DamageTextStyles.Address, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
-            if (!_damageFont || !_damageFont.sourceFontFile)
-                throw new InvalidOperationException("战斗伤害反馈缺少思源黑体动态图集或源字体。");
-            // 构建时可能清空动态字形，集中绘制前确保数字已进入主图集。
-            if (!_damageFont.HasCharacters("0123456789")) _damageFont.TryAddCharacters("0123456789");
+            if (!_damageStyles) throw new InvalidOperationException("无法加载伤害飘字配置 DamageTextStyles。");
+            _captionFont = await GameModule.Resource.LoadAssetAsync<Font>("SourceHanSansSC-Regular", cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_captionFont) throw new InvalidOperationException("战斗汇总缺少思源黑体。");
+            // 集中网格没有逐字组件持有图片，按本场生命周期持有十个源图句柄。
+            var sprites = new Sprite[_digitHandles.Length];
+            for (int i = 0; i < sprites.Length; i++)
+                _digitHandles[i] = GameModule.Resource.LoadAssetAsyncHandle<Sprite>($"DamageNumber_{i}");
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                var handle = _digitHandles[i];
+                await handle.Task.AsUniTask().AttachExternalCancellation(cancellationToken);
+                sprites[i] = handle.AssetObject as Sprite;
+                if (!sprites[i]) throw new InvalidOperationException($"无法加载 DamageNumber_{i}：{handle.LastError}");
+            }
+            var digits = new DamageDigitAtlas(sprites);
+            const float width = 1920;
+            _damageText = new DamageTextPresenter(BattleCamera, digits, width, _damageStyles.FontSize);
+            _damageSummary = new DamageSummaryPresenter(BattleCamera, digits, _captionFont, width, _damageStyles);
         }
 
         /// <summary>按“动作族.动作”约定加载本场用到的库，并验证动作键。</summary>
@@ -327,7 +338,7 @@ namespace MechStorm.Runtime
         {
             if (result.Sequence <= _lastAttackSequence) return;
             _lastAttackSequence = result.Sequence;
-            _combo.BeginAttack();
+            _damageSummary.BeginAttack();
             var skill = result.AbilityId.HasValue ? ConfigSystem.Instance.Tables.TbSkill.Get(result.AbilityId.Value)
                 : Level.BasicSkillsByUnitId[result.ActorUnit.UnitId];
             var id = new AnimationId(skill.AttackAnimationKey);
@@ -356,12 +367,12 @@ namespace MechStorm.Runtime
         private void PresentHit(BattleActionResult result)
         {
             int damage = result.DurabilityBefore.Value - result.DurabilityAfter.Value;
-            if (!_combo.TryRecord(result.Sequence, damage)) return;
-            _damageText.Show(damage, _healthBarAnchors[result.TargetUnit].position, _damageStyle);
-            _combo.EndAttack();
+            if (!_damageSummary.TryRecord(result.Sequence, damage)) return;
+            _damageText.Show(damage, _healthBarAnchors[result.TargetUnit].position, _damageStyles.Normal);
+            _damageSummary.EndAttack();
             _hitFrame = Time.frameCount;
             _damageText.Tick(0);
-            _combo.Tick(0);
+            _damageSummary.Tick(0);
             if (damage == 0) return;
             _animations[result.TargetUnit].PlayImpact(result.DurabilityAfter == 0);
             UnitStatusPresenter.Refresh(result.TargetUnit);
@@ -396,11 +407,15 @@ namespace MechStorm.Runtime
             if (InteractionController != null) InteractionController.AttackConfirmed -= PlayAttackResult;
             ClearPendingHit();
             _damageText?.Dispose();
-            _combo?.Dispose();
+            _damageSummary?.Dispose();
             _damageText = null;
-            _combo = null;
-            if (_damageFont) GameModule.Resource.UnloadAsset(_damageFont);
-            _damageFont = null;
+            _damageSummary = null;
+            foreach (var handle in _digitHandles) handle?.Dispose();
+            if (_ownsDefaultStyles) UnityEngine.Object.Destroy(_damageStyles);
+            else if (_damageStyles) GameModule.Resource.UnloadAsset(_damageStyles);
+            _damageStyles = null;
+            if (_captionFont) GameModule.Resource.UnloadAsset(_captionFont);
+            _captionFont = null;
             InteractionController = null;
             _boardInputReader = null;
             CameraController?.Dispose();

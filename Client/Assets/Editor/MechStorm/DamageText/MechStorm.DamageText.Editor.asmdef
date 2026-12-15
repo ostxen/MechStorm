@@ -1,5 +1,5 @@
 {
     "name": "MechStorm.DamageText.Editor",
-    "references": ["MechStorm.Presentation", "Unity.TextMeshPro"],
+    "references": ["MechStorm.Presentation"],
     "includePlatforms": ["Editor"]
 }
