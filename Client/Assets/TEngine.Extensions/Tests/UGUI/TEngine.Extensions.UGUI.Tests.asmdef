@@ -1,0 +1,7 @@
+{
+    "name": "TEngine.Extensions.UGUI.Tests",
+    "references": ["TEngine.Extensions.Runtime", "TEngine.Extensions.Editor", "UnityEngine.UI", "UnityEditor.UI"],
+    "includePlatforms": ["Editor"],
+    "optionalUnityReferences": ["TestAssemblies"],
+    "autoReferenced": false
+}

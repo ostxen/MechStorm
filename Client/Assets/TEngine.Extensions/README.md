@@ -18,8 +18,16 @@ UI 生成器、规则、配置资产和 Inspector 按原版目录放在 `Assets/
 - `SafeAreaFitter`、`AspectRatioBackground`；
 - `PressScaleFeedback`、`ClickSoundFeedback`；
 - `UIAnimationExtension`、`EmptyGraphic`；
-- `ButtonEx`，支持点击、双击、长按、拖拽和六类按钮事件。
+- `ButtonEx`：普通单击同步调用原生 Button，只有启用双击且间隔大于零才推迟单击。`canClick` 同时控制指针单击和导航确认。`clickCooldown` 为三种业务事件共享的冷却秒数，0 关闭；长按、悬停与原始指针反馈不占用冷却。
 - `UIStateController`，支持状态组、状态绑定、状态联动和 Inspector 预览。
+
+### ButtonEx 交互
+
+- `interactable` 和父级 CanvasGroup 限制点击、确认和长按；`onPointerEnter` / `onPointerExit` 仍可显示禁用原因。`onPointerDown` / `onPointerUp` 跟踪首个有效主指针，取消后仍配对松开。`PointerId` 空值表示没有按压。
+- `canLongPress` 使用不受暂停影响的时钟，移出或拖拽即取消；触发后松开不再点击。`responseOnceByPress` 控制单次模式，连续模式每帧最多一次，间隔 0 表示逐帧。
+- 默认由父级 ScrollRect 接收拖拽。确有需要才在同一对象添加 `DragHandler`，通过 `onBeginDrag`、`onDrag`、`onEndDrag` 获取 `PointerEventData`，通过 `GetPosition(data)` 获取配置坐标系内的位置。拖拽状态由 `DragHandler.IsDragging` 提供。旧按钮拖拽事件和旧 Vector2 回调不再保留。
+- `PressScaleFeedback` 与 `ClickSoundFeedback` 挂在接收事件的控件根节点，不要挂到可被射线命中的图标上，否则子节点可能拦截事件。只缩放子图时把它拖入 `target`。Inspector 提示错误层级，不修改层级也不向上转发。
+- `PressScaleFeedback` 以按下前的缩放为基准，松开、移出或开始拖拽时反向过渡，失焦或禁用时立即复位，空闲不写 Transform。不要同时挂载两套长按识别器。
 
 ### UI 音频反馈
 
@@ -32,7 +40,10 @@ UIAudioRouter.DeviceResolver = () => UIAudioDevice.KeyboardMouse;
 
 在场景中添加 `UIAudioBinder` 并设置 `UIAudioProfile`，即可按事件和输入设备选择音效。单个控件可以添加 `UIAudioOverride`，支持 `Fallback`、`Exclusive` 和 `Silent`。
 
-`ButtonEx` 和 `ClickSoundFeedback` 的音效事件直接进入 `UIFeedback` 路由，不再维护音效 ID 事件映射。
+- 最近启用的有效 Binder 提供全局配置，不按窗口隔离。手动绑定用 `UIAudioRouter.Bind(profile)` 返回的句柄独立释放，不按配置解绑。调用入口为 `UIAudioRouter.Raise(source, cue)`。无播放器时不调用设备和程序输入查询委托。
+- 全局和局部统一使用 `UIAudioRule`，按顺序选择首条匹配设备掩码且音效非空的规则。Inspector 添加规则默认 All；None 不匹配任何设备。禁用局部组件回退全局；Silent 隐藏但不清空规则。绑定全局配置后局部规则才生效。
+- `ButtonEx` 自行发送反馈，指针 Click 早于双击判定及业务冷却，双击有两次输入反馈；导航确认通过资格检查后反馈一次。不必另挂 `ClickSoundFeedback`。
+- 原生 Button 先添加按钮再挂 `ClickSoundFeedback`，音效跟随 `onClick`（含导航确认和直接 Invoke），即使前面的业务监听禁用交互或隐藏窗口也不重新判定资格。程序调用需静音时接入 `ProgrammaticInputDetector`。非 Button 对象仍按主指针点击发送。
 
 ## VirtualizedList
 

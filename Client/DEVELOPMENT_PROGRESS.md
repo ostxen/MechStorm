@@ -1,5 +1,19 @@
 # MechStorm 开发进度
 
+### UGUI 按钮空闲与交互耗时（2026-12-15）
+- Unity 2022.3.62f3 Editor Play 临时 RectTransform + ButtonEx + PressScaleFeedback，关闭导航和原生过渡，无 Canvas 绘制。ProfilerRecorder 测 Update.ScriptRunBehaviourUpdate，丢弃 Count=0 的编辑器记录，14 组各预热 6 帧、采样 48 帧，逐组核对实际调用 48 次。
+- 空闲组按升序/降序分别减去同一方向两组件均禁用的对照组中位数（0.0990/0.0871 ms），每帧增量（ms）为 50 个：0.0302/0.0275，100 个：0.0407/0.0488，1000 个：0.3974/0.4692。1000 组中单个反复按放、单个连续长按、大批量缩放的脚本更新阶段中位数分别为 0.5193、0.5896、1.0042 ms（未扣基线），核对 6 次点击、48 次长按和缩放值变化。不是单个回调耗时，也不代表目标设备、渲染或整帧性能。
+- 现有界面规模下保留两个独立 Update，不合并组件或引入调度器，不替换缩放动画。大列表先限制激活实例，若目标设备仍出现热点再评估按需更新。临时对象已销毁，退出 Play 后原场景干净；未改运行时代码。
+
+### UGUI 反馈交互与音效配置（2026-12-15）
+- PressScaleFeedback 移至 Feedback，六个音频脚本移至 Feedback/Audio，原 meta 不变。按压缩放在拖拽、失焦和多指切换时恢复；原生 Button 的点击音效跟随 onClick，ButtonEx 不重复播放。移除 UIFeedback 转发与按 Profile 解绑，绑定者独立释放句柄。
+- Inspector 提示子节点误挂、无设备和完整遮挡；新增规则默认 Click/All，Silent 隐藏但保留规则，多选只编辑共有项。挂载与路由说明见 Assets/TEngine.Extensions/README.md。
+- 首轮 20261215T150744Z-e87b4a3b 因场景弹窗阻塞，恢复后核实 21/22。EditMode 失焦模拟由 SendMessage 改为显式调用两个生命周期入口，补测不同长度的 Profile 与混合模式 Override 多选实窗。Unity 编译通过，UGUI EditMode 22/22（.codex/runs/20261215T151950Z-99f8f697/report.md）。未替换正式 UI，未做实体设备与 Player 验收。
+
+### ButtonEx 与 UGUI 反馈硬切（2026-12-15）
+- 普通单击恢复原生同步调用，双击等待、长按和业务冷却分离，禁用与 CanvasGroup 限制交互但保留悬停提示。拖拽交给独立 DragHandler；统一音频规则、修复失效绑定和按压缩放恢复，Inspector 支持多选和条件展示。接口见 Assets/TEngine.Extensions/README.md。
+- 首轮 13/14，修正零冷却仍保留时间门槛后 Unity 编译、UGUI EditMode 15/15（.codex/runs/20261215T144241Z-68902ba0/report.md），含多选 Inspector 实窗重绘。未替换正式 UI，未做实体触摸、手柄和 Player 验收。
+
 ### 编辑器制作工具整理（2026-12-15）
 - Editor/MechStorm 下的七个脚本按 Map、Animation、Prefab、UI 分类，保留原 GUID；清退四个已完成的一次性工具和旧迁移入口。地图使用 BattleMap 宽、高、格宽；四机变体统一补齐空挂点，播放组件由运行时装配。实验场景生成器复用现有动画库、机兵 01、单种地板与双剑握姿，不覆盖本地场景。
 - Unity 编译通过；临时预览验证 20×20 格宽 5、3×2 非方形铺设及碰撞体、两侧偏移和四台机兵挂点。动作编辑器专项 10/10（.codex/runs/20261215T132151Z-ff096da2/report.md）。未运行正式保存菜单。
