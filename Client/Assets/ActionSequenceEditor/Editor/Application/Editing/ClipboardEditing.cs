@@ -1,6 +1,5 @@
 using ActionSequenceEditor.Model;
 using System;
-using System.Linq;
 
 namespace ActionSequenceEditor.Application
 {

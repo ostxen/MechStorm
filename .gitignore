@@ -37,3 +37,6 @@ Thumbs.db
 /Tools/luban-source/
 /Tools/Luban/*
 !/Tools/Luban/about.txt
+
+# ActionSequenceEditor local preferences
+/Client/ProjectSettings/WhootActionSequencer.txt

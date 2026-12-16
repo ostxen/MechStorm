@@ -1,4 +1,3 @@
-using ActionSequenceEditor.Model;
 using System;
 
 namespace ActionSequenceEditor.Application
