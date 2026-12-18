@@ -1,5 +1,137 @@
 # MechStorm 开发进度
 
+### 职业天赋恢复 AP 接入战斗飘条（2026-12-18）
+- 第二回合起，在阵营提示及前一行动表现完成后，BattleUnitOverheadUI 按顺序消费已提交的 ActionPointRestored 记录。按 NextUnitId 定位机兵，使用 AP 前后值的正差展示「职业天赋 AP +N ↑」。满 AP 不显示，普通刷新不重播，与 F8 调试日志独立。不改变回合、AP 结算或样式资源。
+- Unity 编译通过。关卡一 BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean 1/1 通过：仅测试中在首轮预先消耗 1 AP，第二轮核对实际恢复、飘条文本、铭牌位置、自然退场与刷新不重复；满 AP 对照只保留隐藏模板。测试后原场景干净。
+
+### 战斗状态变化飘条改用 Popup（2026-12-18）
+- 命名规范区分跟随单位短暂出现的非阻塞 Popup 与用于公告、重要事件或宣传的 Banner。BattleUnitStatusChangePopup 已同步脚本、类名、注释、预制体、窗口内嵌模板、提示流和预览加载路径，保留 GUID。
+- Unity 编译通过，隐藏模板引用正确，独立预览前进、倒拖和末帧可见行数 1/2/3/2/0，BattleUnitStatusChangeTests 28/28 通过，原场景未脏。
+
+### UIWidget 按主要职责命名（2026-12-18）
+- 在 `.claude/skills/tengine-dev/references/naming-rules.md` 明确专用控件名优先，其次是集合条目 Item、复合组件 Widget。Bar 用于资源/进度条或功能栏，m_item_ 仍是框架节点前缀。
+- 常驻铭牌 BattleUnitNameplate、变化横幅 BattleUnitStatusChangeBanner、状态组件 BattleUnitStatusWidget、行动顺序 BattleActionSequenceWidget / BattleActionSequenceItem、操作按钮 BattleActionButton / ActionControlButton / CancelCommandButton、技能组件 BattleAbilitiesWidget。行动顺序条目拆为同名文件。同步资源地址、镜像变体、绑定类名、生成 partial、预览和测试；移动 15 个脚本和 6 个预制体均保留 GUID。
+- Unity 编译通过；实际 HUD、准备界面与镜像绑定类型及隐藏模板已核对，预览推进、倒拖和末帧可见行数 1/2/3/2/0。BattleUnitNameplateTests 4、BattleUnitStatusChangeTests 28、BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean 1 共 33 项通过，测试后原场景未脏。未执行全量绑定重新生成或打包。
+
+### 战斗单位头顶 UI 业务命名（2026-12-18）
+- BattleUnitOverheadUI 统一管理常驻铭牌 BattleUnitNameplateWidget 和状态变化飘条 BattleUnitStatusChangeItem。BattleUnitStatusChangeFeed 按机兵维护 UnitStatusChangeFeed；内容与样式分别为 BattleUnitStatusChangeContent、BattleUnitStatusChangeStyle。通用短时通知系统和战斗结算不变。
+- 同步更新窗口注册、加载地址、嵌套模板、测试与 BattleUnitStatusChangePreviewWindow，菜单 MechStorm/Battle/Floating Feedback/Battle Unit Status Change Preview。9 个脚本、3 个预制体、1 份样式资产 GUID 均保留，未改正式样式参数。
+- Unity 编译无错误。铭牌 4、状态变化 28、BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean 1 项全部通过。真实预览前进、倒拖、到末帧可见行数 1/2/3/2/0，已恢复多条连播，原场景干净。
+
+### TransientNotifications 短时通知命名（2026-12-18）
+- 统一目录 GameLogic/TransientNotifications 及命名空间 MechStorm.TransientNotifications.{Core,Presentation,Debugging}。通用类型写全领域词：TransientNotificationScheduler<TContent>、TransientNotificationPresenter<TContent,TView>、StackedTransientNotificationPresenter、TransientNotificationEntry、TransientNotificationStackMotion、TransientNotificationStackDirection、TransientNotificationOverflowPolicy 和 DebugTransientNotificationFeed。战斗载荷改名为 StatusPopupContent，保留 BattleStatusFeed、BattleActionLogPresenter 和 UnitStatusPopup。
+- Unity 移动目录并改名 8 个脚本，GUID 核对一致。历史进度保留原名称。编译通过，TransientNotificationSchedulerTests 11/11、TransientNotificationPresenterTests 8/8、StatusPopupTests 28/28。未改正式资源、预制体或程序集，未跑整关或打包。
+
+### MessageFeed 消息流命名统一（2026-12-18）
+- GameLogic/MessageFeed 下 Core/MessageScheduler 负责调度，Presentation/MessageFeedPresenter、StackedMessageFeedPresenter、MessageStackMotion 负责视图绑定、堆叠和运动，Debug/DebugMessageFeed 负责调试文本。对应命名空间为 MechStorm.MessageFeed.Core、.Presentation、.Debugging，未变更程序集。
+- 战斗适配使用 BattleStatusFeed、BattleActionLogPresenter、StatusPopupMessage。统一枚举、条目和关键方法命名，预览、测试引用同步更新；旧进度条目保留当时名称。10 个改名脚本的 Unity GUID 已核对，未改预制体和样式配置。
+- Unity 编译通过，MessageSchedulerTests 11/11、MessageFeedPresenterTests 8/8、StatusPopupTests 28/28。未手动运行整关、F8 或打包。
+
+### 通知流调度、布局与视图解耦（2026-12-18）
+- Notifications/Core/NotificationScheduler 保持纯 C#，统一入场与结束的微秒容差，发布单次操作有序变化记录，移除同步回调。等长批次估时复用调度推进，预览用双精度终点与实际空闲状态结束。UI/Notifications 统一管理绑定；堆叠行保留自身布局状态，跳转只绑定存活项、只提交最终帧。
+- CombatStatusFeed 替代 StatusPopupQueue，单机兵通道与同窗实例池不变。移除 PP/AP 双资源入口，按单资源提交。BattleActionFeedback 读取增量日志，DebugFeed 只接收文本，开发环境状态窗口通过资源系统加载并释放思源黑体。无额外热更程序集，移动的 5 个脚本保留 GUID。
+- 全部迭代后集中验证：Unity 编译通过，NotificationSchedulerTests 11/11、NotificationFeedTests 8/8、StatusPopupTests 28/28。真实预览临时关闭上飘，半程上推 26、全程 52、三条间距 52、回跳一致，末帧空闲；Debug 使用独立字体和模拟移动记录，8 条留 6 条、清空重开未补播。原场景干净。未进整关实按 F8 或打包。
+
+### 通知流显示泛型命名（2026-12-18）
+- NotificationFeed 与 StackedNotificationFeed 的显示类型参数统一为 TView，仅改名。静态核对通过，未修改或运行测试用例。
+
+### 通知调度与显示实例分离（2026-12-18）
+- NotificationScheduler<TMessage> 是只用 System 的独立调度器，保留消息队列、时间、首条身份与满载规则，活动项只存起止时间。通过 Started、Ended 和 Advanced 同步通知，回调不重入。NotificationFeed<TMessage,TItem> 组合调度器，按活动顺序绑定和释放实例。布局、机兵投影和 Debug 回显仍在表现层。不引入兼容调度路径，未改伤害飘字或正式配置。
+- Unity 编译通过；直接调度测试 5/5（包括无监听、重复消息同刻到期），绑定及堆叠 6/6，战斗飘条 28/28。独立预览临时关闭自身上飘，半程 26、全程 52、三条间距 52，回跳一致；Debug 同帧八留六，关闭清空。未手动按 F8、未跑整关或打包。
+
+### 通知流共享堆叠布局（2026-12-18）
+- StackedNotificationFeed 在通道时钟上计算向上或向下的偏移，支持固定或逐条行距、即时排列、平滑让位与补位。调度器即使无待播消息也按退场点分步，避免大步跳转错过补位。StatusPopupQueue 保留原接口、投影及窗口实例池，向上让位与展开同步；Debug 回显向下即时排布，避免同帧文字重叠。未改伤害飘字、正式配置或预制体。
+- Unity 编译通过。NotificationFeedTests 9/9（含中断、异高、提前退场和即时淘汰），StatusPopupTests 28/28。独立预览临时关闭自身上飘，核对半程 26、全程 52、三条间距 52 和回跳一致；Debug 同帧八条保留最新六条、间距 30、关闭清空。未跑整关或打包。
+
+### Floating Feedback 与 Notification Feed（2026-12-18）
+- 统一术语：战斗浮动反馈（Floating Feedback）包括战斗飘字（Floating Combat Text，FCT，伤害子类 Damage Text）和状态飘条（Status Popup）。沿用 MechStorm/Battle/Floating Feedback 下的两个预览入口。伤害仍由命中时点驱动，不进入通知队列，不改战斗等待条件。
+- 通用通知消息流（Notification Feed）：UI/NotificationFeed.cs 中每个 NotificationFeed<TMessage,TItem> 实例是一条独立通道，调用方提供时间、消息寿命与 Enter/Sample/Exit。等待模式（Wait）按间隔与容量放行，容量一可串行；实时模式（DropOldest）满载替换最旧项。可按需用于世界公告和淘汰播报，未新增其业务入口、网络、模板或历史记录。
+- StatusPopupQueue 按机兵各持一个通道，保留同窗共享池、首条扫光、堆叠和投影。开发版或 Unity 编辑器运行时，在战斗状态窗口按 F8 开关 Debug Feed（默认关闭）。只读取开启后新增的 ActionLogs，显示移动坐标、切换操作机兵、攻击、技能、结束行动/回合和失败原因；无独立换位事件。左侧最新在上，最多六条，六秒后消失，关闭清屏，不阻挡点击。
+- Unity 编译成功。NotificationFeedTests 4/4，StatusPopupTests 28/28。独立预览场景用真实窗口模板和模拟移动日志验证开关、跳过历史、8 留 6、末段半透明、关闭重开不补播。原场景仍干净。未实际按键、整关回归或打包。
+
+### 状态飘条通用数值（2026-12-18）
+- “数值”页调整颜色、字号和停留期间的位移、淡入与缩放。字号默认随标题，取消跟随后独立设置 14～32。模拟页分固定数值和数值变化，战斗仍用 ShowValuePopup 传结算快照；PP/AP 沿用增减量，不改结算或正式资产。
+- Unity 编译成功，StatusPopupTests 28/28 通过，含双层独立字号、9→10 和复用为固定值。预览窗暂停在 0.65 秒核对 2→3 与固定 2，B 与正式样式一致且未标脏。独立窗口取消跟随后从 22 调到 27.5，实际数值字号上限同步。未跑整关或打包。
+
+### 飘条数字页试播入口整理（2026-12-18）
+- 移除数字页“试播：再行动 1 → 0”按钮，保留模拟页“再行动消耗”预设。Unity 编译通过，独立窗口验证数字页、模拟页切换和预设单条 1→0，正式样式未脏。未改战斗代码和数值配置。
+
+### 飘条预览编辑布局（2026-12-17）
+- Status Popup Preview 左栏按时序、背景、扫光、图文、数字、模拟分组，各页独立滚动。扫光页集中色段颜色、权重、占比及选中段的不透明度、增长窗口与曲线。顶部区分临时方案、载入和写入；右侧固定图层、画面、播放、时间轴、首条阶段和定位点，窄栏定位键分两行。不改正式配置或运行时。
+- Unity 2022.3 编译成功。实测 960×620 与 800×530 窗口，六页切换、A/B、背景开关及分隔条拖动保持暂停在 0.185 秒，正式样式未脏。窄栏上下排分别定位到半展和数字。窄栏调节普通金不透明度后实际渲染为 26.6%，色段顺序、正式资产和 B 不变。临时窗口未聚焦，未获得可供目视复核的窗口截图。本轮仅验编辑器交互，未重跑战斗或打包。
+
+### 首条扫光背景跟随与铺满停留（2026-12-17）
+- 预览 A 已恢复正式底色与两段金色，不改正式资产或 B。0.04 秒同帧对照确认扫光下方能透出纯色底板，未覆盖区不露底；当前未指定背景贴图。
+- 正式样式默认按实际色段合成前沿裁剪完整底图，铺满后不随扫光收回。动画页可选跟随扫光、始终完整、独立动画；独立模式支持起点、时长和增长曲线。图文入场时即赋值，渐入起点支持展开开始、展开指定进度、扫光铺满、收束开始，可调延迟、时长、覆盖区不透明度及曲线。
+- 默认阶段时长（秒）：展开 0.16、铺满停留 0.05、收束 0.16、停留 0.8、退场 0.25，单条 1.42，混合五条 3.14。铺满后 0.05 秒内图文从透明渐至 20%。总时长缩放同步调整渐入窗口，不改变入场间隔。铺满停留可设零；数字切换和定位按收束结束计算。不改战斗触发或结算。
+- Unity 编译通过，StatusPopupTests 初跑 24/27，收束边界浮点误差约 4e-12，增加中段精确检查并以 1e-6 画布单位比较交界，复跑 27/27 通过。独立窗口实点“铺满停留”暂停在 0.185 秒，验证三种背景、图文渐入、零停顿、混合队列和 A/B 回跳同帧。正式配置已保存并回读，原场景未脏。实录 .factory/task-state/popup-fill/。未跑整关或打包。
+
+### 飘条扫光覆盖区图文动画（2026-12-17）
+- 图标、标题及数字入场时就按同一快照和宽度排好，首条扫光下的图文和左侧已扫过的图文按边界分别采样。不再等收束才让文字出现。预览「动画」可调覆盖区图文 0～100%、展开图文渐入、扫过后渐显。覆盖区默认 20%，展开阶段最后 30% 渐入；100% 仍保留上层色段的遮挡。后续条目、数字结算与队列时序不变。
+- Unity 编译及 StatusPopupTests 21/21 通过。使用真实模板和预览相机核对 0%、20%、100% 的铺满帧，0% 与关闭图文同帧一致；检查收束、停留数字和跨条复用。关键帧保留在 .factory/task-state/covered-popup/。动画页完成布局后实点滑杆，草稿与渲染不透明度均从 20% 变为 59.6%，播放保持暂停在 0.16 秒，正式值不变。本轮未跑整关或打包。
+
+### 状态飘条底板与扫光分层（2026-12-17）
+- 首条从第一帧显示完整底板，底色不透明度 71.4%，BackOpacity 默认恒为 1，仍可自定义。普通金、高亮金不透明度调整为 69.8%、79.2%，保留 75:25 及原时长。左边界实际开始收束后才按裁剪和透明度曲线显露图标、文字和数字。
+- 外观支持可选背景 Sprite（带边框使用九宫格），底色作为乘色，正式样式仍为空贴图。预览画面上方的背景、扫光和图文开关只影响播放副本。已保存正式配置。开发环境直接切换到正式样式，不备份临时 A/B 草稿。
+- Unity 编译、StatusPopupTests 18/18 通过。正式配置回读及独立窗口三开关实际点击通过，暂停检查半展、收束、显露，实录在 .factory/task-state/popup-layers/。原场景未脏；未跑整关或打包。
+
+### 战斗浮动反馈工具：多色飘条与数字变化（2026-12-17）
+- 菜单统一到 MechStorm/Battle/Floating Feedback，Status Popup Preview 编辑状态飘条，Damage Text Preview 仍独立预览伤害飘字。外观、动画、数字和模拟分栏，可拖分隔条、暂停逐帧、整串定位及按同一秒数切换 A/B。选取其他样式后点“载入方案”只替换当前副本；“另存为”保存新资产，“应用到正式配置”才写入 Assets/AssetRaw/Configs/StatusPopupStyle.asset。临时方案应在关窗、脚本重载或运行前保存，模拟输入及播放倍率不写入样式。
+- 已保留并迁移当前样式及模板，首条默认普通金/高亮金 75:25，可增删、复制、排序，按权重划分最终宽度。色段从上一段实时右边界增长，起始、时长和增长曲线分别可调；预览以秒编辑，按展开阶段比例保存。单条默认 1.37 秒，总时长等比调整四阶段，不缩放入场间隔。默认混合五条 3.04 秒。只有同一机兵一串的首条扫光。
+- PP/AP 分别入队，零变化跳过；普通、固定数字、次数切换共用单条模板。再行动示例 1→0 在停留期内 0.52～0.68 秒切换，数字区域预留宽度。只消费表现快照，不新增天赋、回合次数、战斗触发或结算规则。
+- Unity 2022.3 编译通过；StatusPopupTests 16/16、DamageTextPreviewTests 17/17、LastHitWaitsForBothUnitsAndRestartIsClean 1/1 通过。窗口实测切页、拖动和 A/B 后保持暂停在 0.60 秒；单、双、三色预览与回跳同帧比对通过。用隔离的内存目标验证应用、脏保护、另存副本及载入，未实点磁盘保存对话框或用试验配置覆盖正式资源。重战后恢复原场景且未脏。实录 .factory/task-state/float-preview/FloatingFeedback.png（93 帧 APNG）。未打包或做真机验收。
+
+### 状态飘条双色占比（2026-12-17）
+- StatusPopupStyle.GoldRatio 独立控制首条展开及铺满时普通金占比，默认 75%，高亮为余下的 25%。GoldAdvance 只控制收束期剩余高亮向普通金转换的速度，取代原 GoldFront 全程分界曲线。预览窗口的百分比滑杆编辑同一份配置，支持撤销、暂停原位刷新。不改预制体、连播或战斗触发。
+- Unity 编译及 StatusPopupTests 14/14 通过，覆盖 0%、70%、75%、80%、100% 以及不同收束曲线。实测双行铺满、暂停调整占比、半展开及收束。未跑完整关卡或打包。
+
+### 飘条独立装饰边清理（2026-12-17）
+- 清除 UnitStatusPopup 对 LeftDecoration 和 Reveal/Edge 的依赖及对应颜色和尺寸计算，移除样式 Edge 字段。边缘细节交由背景贴图表达，保留普通金、高亮金及首条揭示规则。单双行测试改查 Reveal、Gold 和 Highlight 高度。
+- 首次预览发现预制体再次包含两条装饰线，经确认后用 Unity 移除并复核原预制体和窗口内嵌模板。清理后 StatusPopupTests 9/9 通过，实测混合、图文连播、双行资源预览，未打包或做真机验证。
+
+### 状态飘条首条双色扫光与预览时间轴（2026-12-17）
+- UnitStatusPopup 的底板、左线独立于图文裁剪；首条前 0.16 秒普通金和近白浅金共同展开，铺满时分界 52%，再用 0.16 秒让普通金继续右移并从左侧收束，图文同步裁剪渐显。配置 StatusPopupStyle 可调颜色、透明度、前沿、分界和收束曲线。保留每台机兵首条扫光、后续淡入及双行资源成组规则，未改战斗触发顺序。
+- 「MechStorm/战斗/状态飘条预览」增加首条时间轴和六个阶段按钮。实测三种模式往返定位，核对起始底板、双色展开、收束、完整图文、双行和续条淡入，导出 152 帧 APNG。Unity 编译、StatusPopupTests 9/9、BattlePresentationTimingTests 1/1 通过，原场景无修改。未打包或做真机验收。
+
+### 状态飘条连续入场（2026-12-17）
+- 以每台机兵入队时没有活动和等待提示为首条条件，首条展开金色遮罩并揭示图文或资源，后续整体淡入，直到整串播完。双行资源仍是同一组，复用时重置裁剪与扫光高度。未改变战斗触发与排序。
+- 实录发现模板裁剪默认关闭，改为首条实例启用 RectMask2D。Unity 编译通过，StatusPopupTests 8/8、关卡一流程 1/1 通过。录制三种预览共 180 帧，菜单「MechStorm/战斗/状态飘条预览」。未打包或真机验证。
+
+### 状态飘条多样式（2026-12-17，初版记录，入场规则以上方为准）
+- 参考 001～011：图文按内容宽度金色展开揭示，单行或双行资源变化整体淡入淡出，PP 青色、AP 金色，数值按正负独立着色并带箭头。ShowResourcePopup 接收同来源 PP/AP 差值；每台最多三行，双行同进同出，保留传入顺序。不接入 Buff、职业或天赋触发。
+- 原预览增加混合演示、图文连播和资源变化模式。使用项目 Roslyn 和 Bee 引用在临时目录离线编译 GameLogic、预览和专项测试源码通过。编辑器未连接，本轮未检查实际画面、未运行 Unity 测试或关卡。
+
+### 战场状态飘条与多条预览（2026-12-17）
+- BattleUnitStatusUI 在 PopupLayer 复用 UnitStatusPopup，按单位独立排队，默认间隔 0.30 秒、每台最多三条同时显示。ShowStatusPopup 接收目标、名称及可选图标；未接真实 Buff 判定，不从常驻条刷新推断状态。StatusPopupStyle 配置展开、揭示、停留、淡出、上飘和间距。
+- Unity 菜单「MechStorm/战斗/状态飘条预览」使用独立预览场景及正式预制体、队列，默认五条循环，可改文字、指定图标、调速、暂停和单步。检查 86 帧连播中的展开、图文揭示、上移与退场，修正首字徽标偏移。关卡首次运行发现常驻条磁盘节点仍为 Background，恢复 Durability 并复核布局；飘条专项 2/2、常驻条 4/4、关卡一 1/1 通过，含连续提示、共享投影、重战释放。未做设备或打包验收。
+
+### P2 耐久容器命名（2026-12-17）
+- UnitStatusBar 的耐久容器统一为 Durability，已同步绑定和测试路径。预制体仅节点名发生变化，GUID 与布局不变，未重跑测试。
+
+### P2 单机兵状态条命名（2026-12-17）
+- 预制体、脚本、Widget 类及加载地址统一为 UnitStatusBar，专项测试类同步为 UnitStatusBarTests。核对三个资源 GUID 不变和项目旧名引用清零；仅改名，按要求未重跑测试。
+
+### P2 独立战场状态窗口与开始按钮（2026-12-17）
+- ProcedureBattle 在机兵模型、初始姿态和镜头装配后打开 BattleUnitStatusUI（UILayer.Bottom，无射线检测），逐台绑定 UnitStatusBar，完成首轮耐久、AP 刷新及投影再进入准备阶段。准备列表完成且关闭 Loading 后才显示并启用开始按钮。BattleHUDUI 延至目标和首回合提示结束后加载，不再持有头顶条，战斗期间复用准备阶段的窗口和条目。
+- Unity 状态条专项 4/4、关卡一流程 1/1 通过，检查开始按钮、准备阶段操作面板未加载、开战前后实例、八方向近远投影、命中刷新、重战和离场释放。未做设备或打包验收。
+
+### P2 头顶条接入框架 UIWidget（2026-12-17）
+- BattleHUDUI 在准备前加载，操作面板仍在 Playing 阶段开启。窗口持有 BattleUnitStatusLayer，通过 UIModule.Resource 按战斗取消令牌加载各 UnitStatusBar 并使用 CreateWidget 注册。控件在 BindMemberProperty 绑定。共享画布保留在根画布下，由窗口统一回收，状态层解除命中、交互与投影订阅。
+- 首次关卡测试发现根节点仍有旧脚本引用。通过 Unity 保留子节点并替换无效根，复查磁盘布局和 GUID。编译通过，修复后状态条 4/4、关卡一流程 1/1 通过，覆盖准备阶段父子归属、八方向近远投影、命中时序、重战与撤退释放。未做设备或打包验收。
+
+### P2 头顶状态条：分段刷新与双色耐久（2026-12-16）
+- UnitStatusBar 保留保存前的外部布局和 GUID，编号、E、调试读数改用项目 TMP 字体。移除独立读数底板，Durability/DebugValue 默认关闭，可单独删除。躯干在左、其他部位合计在右，均按总上限换算，躯干受伤时右段左移但不缩短。正式战斗仍只显示已结算的躯干耐久，没有接入部位伤害规则。
+- SegmentedSlider 自动依赖 CanvasRenderer，保留外部裁剪监听，同值不重复提交，单改数值不重建网格，切换方向同步材质。Unity EditMode 分段 12/12、状态条 4/4、关卡一命中与重战 1/1 通过。离屏渲染五组预制体检查编号、双色、AP、已行动和调试叠层；400＋600 为模拟数据。未做设备、打包或性能基准测试。
+
+### P2 UnitStatusBar 预制体（2026-12-16）
+- `Assets/AssetRaw/UI/UIWdiget/Battle/UnitStatusBar.prefab` 使用内置 UGUI 图形和字体，编号、耐久、已行动标记与 AP 均通过根节点 UnitHealthBarView 绑定。战斗从 UIModule.Resource 按地址加载每台机兵的实例，共用屏幕状态层。AP 节点使用现有 SegmentedSlider，编辑预览 5/8、间距 2；战斗按真实当前值及上限显示，无逐点 Image。
+- 首次离屏预览发现 AP 节点缺 CanvasRenderer，值正确但没有可见分段；经 Unity 补齐后从磁盘重载，5/8、4/8、3/4 三组画面正确。新增组件断言。修正后 Unity EditMode 预制体专项 1/1、关卡一时序专项 1/1 通过（含八方向近远投影、命中、重战与离场）。未做设备或打包验收。
+
+### P2 机兵头顶状态条：屏幕空间 UGUI（2026-12-16）
+- 战斗 UI 根画布下共享一个状态层，低于 BattleHUDUI。屏幕位置取原固定挂点与头部上方位置的中点，画布提交前更新；近、中、远按实际镜头距离统一缩放至 120%、100%、85%。不改变飘字起点和结算。耐久按 Hit 更新，展示值归零时隐藏。阵营色、单位编号、耐久数值和分段 AP 为现有真实数据；E 读取本阵营行动记录，不按 AP 推断。
+- [状态条专项 1/1](.codex/runs/20261216T153826Z-b8eb4b2c/report.md) 覆盖耐久读数、AP 分段、E 与射线属性。关卡一外层 verify 命令超时，单独回读 Unity test status：MechStorm.Config.Tests.BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean 已完成，1/1 通过，包括八方向×近远投影、HUD 排序、命中时序与重战释放。编译终态无错误，已停止 Play，MechAnimationLab 干净。
+- 当前布局由代码创建，未保存独立美术 Prefab，未接头像、职业、PP、Buff 或状态飘字。尚未人工验收画面、密集遮挡、目标分辨率和设备性能。
+
 ### UGUI 按钮空闲与交互耗时（2026-12-15）
 - Unity 2022.3.62f3 Editor Play 临时 RectTransform + ButtonEx + PressScaleFeedback，关闭导航和原生过渡，无 Canvas 绘制。ProfilerRecorder 测 Update.ScriptRunBehaviourUpdate，丢弃 Count=0 的编辑器记录，14 组各预热 6 帧、采样 48 帧，逐组核对实际调用 48 次。
 - 空闲组按升序/降序分别减去同一方向两组件均禁用的对照组中位数（0.0990/0.0871 ms），每帧增量（ms）为 50 个：0.0302/0.0275，100 个：0.0407/0.0488，1000 个：0.3974/0.4692。1000 组中单个反复按放、单个连续长按、大批量缩放的脚本更新阶段中位数分别为 0.5193、0.5896、1.0042 ms（未扣基线），核对 6 次点击、48 次长按和缩放值变化。不是单个回调耗时，也不代表目标设备、渲染或整帧性能。
