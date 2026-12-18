@@ -6,7 +6,7 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class BattleAbiltiesWidget
+	public partial class BattleAbilitiesWidget
 	{
 		#region 事件
 

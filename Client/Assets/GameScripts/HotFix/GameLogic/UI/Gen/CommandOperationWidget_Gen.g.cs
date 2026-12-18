@@ -18,9 +18,9 @@ namespace GameLogic
 		#region 脚本工具生成的代码
 
 		private UIBindComponent m_bindComponent;
-		private CancleCommandItem _cancelCommand = null!;
+		private CancelCommandButton _cancelCommand = null!;
 		private CommandItem _selectedCommand = null!;
-		private ActionButtonItem _confirm = null!;
+		private BattleActionButton _confirm = null!;
 
 		protected override void ScriptGenerator()
 		{
@@ -30,9 +30,9 @@ namespace GameLogic
 				Log.Error($"根物体: {gameObject.name} 缺少组件 UIBindComponent, 请检查！！！");
 				return;
 			}
-			_cancelCommand = CreateWidget<CancleCommandItem>(m_bindComponent.GetComponent<RectTransform>(0).gameObject);
+			_cancelCommand = CreateWidget<CancelCommandButton>(m_bindComponent.GetComponent<RectTransform>(0).gameObject);
 			_selectedCommand = CreateWidget<CommandItem>(m_bindComponent.GetComponent<RectTransform>(1).gameObject);
-			_confirm = CreateWidget<ActionButtonItem>(m_bindComponent.GetComponent<RectTransform>(2).gameObject);
+			_confirm = CreateWidget<BattleActionButton>(m_bindComponent.GetComponent<RectTransform>(2).gameObject);
 		}
 
 		#endregion

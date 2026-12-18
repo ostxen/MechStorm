@@ -23,7 +23,7 @@ namespace GameLogic
 		private Button m_btnEcs = null!;
 		private Button m_btnBattleUnitFilter = null!;
 		private Button m_btnClassDetails = null!;
-		private BattlcUnitsActionSequenceWidget _battlcUnitActionSequences = null!;
+		private BattleActionSequenceWidget _battleUnitActionSequences = null!;
 		private Button m_btnEnterBattle = null!;
 		private RectTransform m_rectBattleUnitCandidates = null!;
 
@@ -40,7 +40,7 @@ namespace GameLogic
 			m_btnEcs = m_bindComponent.GetComponent<Button>(2);
 			m_btnBattleUnitFilter = m_bindComponent.GetComponent<Button>(3);
 			m_btnClassDetails = m_bindComponent.GetComponent<Button>(4);
-			_battlcUnitActionSequences = CreateWidget<BattlcUnitsActionSequenceWidget>(m_bindComponent.GetComponent<RectTransform>(5).gameObject);
+			_battleUnitActionSequences = CreateWidget<BattleActionSequenceWidget>(m_bindComponent.GetComponent<RectTransform>(5).gameObject);
 			m_btnEnterBattle = m_bindComponent.GetComponent<Button>(6);
 			m_rectBattleUnitCandidates = m_bindComponent.GetComponent<RectTransform>(7);
 			m_btnEcs.onClick.RemoveAllListeners();

@@ -18,7 +18,7 @@ namespace GameLogic
 		#region 脚本工具生成的代码
 
 		private UIBindComponent m_bindComponent;
-		private BattleUnitStatusItem _unitStatus = null!;
+		private BattleUnitStatusWidget _unitStatus = null!;
 		private CombatInfoWidget _combatInfo = null!;
 		private RectTransform m_rectWeapons = null!;
 		private RectTransform m_rectAbilities = null!;
@@ -35,7 +35,7 @@ namespace GameLogic
 				Log.Error($"根物体: {gameObject.name} 缺少组件 UIBindComponent, 请检查！！！");
 				return;
 			}
-			_unitStatus = CreateWidget<BattleUnitStatusItem>(m_bindComponent.GetComponent<RectTransform>(0).gameObject);
+			_unitStatus = CreateWidget<BattleUnitStatusWidget>(m_bindComponent.GetComponent<RectTransform>(0).gameObject);
 			_combatInfo = CreateWidget<CombatInfoWidget>(m_bindComponent.GetComponent<RectTransform>(1).gameObject);
 			m_rectWeapons = m_bindComponent.GetComponent<RectTransform>(2);
 			m_rectAbilities = m_bindComponent.GetComponent<RectTransform>(3);

@@ -3,13 +3,13 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class BattleUnitStatusItem
+	public partial class BattleUnitStatusWidget
 	{
 		protected override void OnCreate()
 		{
 			if (m_tmpPilotName == null || _actionPointBar == null)
 			{
-				throw new GameFrameworkException("BattleUnitStatusItem 的姓名或 AP 绑定无效。");
+				throw new GameFrameworkException("BattleUnitStatusWidget 的姓名或 AP 绑定无效。");
 			}
 			// 初始化不调用 Clear，保留尚无真实数据字段的 Prefab 默认显示。
 		}

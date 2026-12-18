@@ -12,7 +12,7 @@ namespace GameLogic
 	public partial class BattlePreparationUI
 	{
 		private const string CandidateLocation = "UnitCandidateItem";
-		private const string SequenceLocation = "BattleUnitActionSequenceItem";
+		private const string SequenceLocation = nameof(BattleActionSequenceItem);
 		public event Action EnterBattleRequested;
 		public event Action MenuRequested;
 
@@ -36,10 +36,10 @@ namespace GameLogic
 				var unit = units[i];
 				var candidateObject = await LoadItemAsync(CandidateLocation, m_rectBattleUnitCandidates, cancellationToken);
 				CreateWidget<BattleUnitCandidateItem>(candidateObject).SetData(unit.UnitId, unit.Pilot.Name, unit.Mech.Name);
-				var sequenceObject = await LoadItemAsync(SequenceLocation, _battlcUnitActionSequences.Content, cancellationToken);
-				_battlcUnitActionSequences.AddUnit(sequenceObject, i + 1, unit.Pilot.Name);
+				var sequenceObject = await LoadItemAsync(SequenceLocation, _battleUnitActionSequences.Content, cancellationToken);
+				_battleUnitActionSequences.AddUnit(sequenceObject, i + 1, unit.Pilot.Name);
 			}
-			_battlcUnitActionSequences.SetInteractable(true);
+			_battleUnitActionSequences.SetInteractable(true);
 			m_btnEcs.interactable = true;
 			m_btnEnterBattle.interactable = true;
 		}

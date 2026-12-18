@@ -1,11 +1,10 @@
-﻿using TMPro;
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 using TEngine;
 
 namespace GameLogic
 {
-	public partial class BattlcUnitsActionSequenceWidget
+	public partial class BattleActionSequenceWidget
 	{
 		private Button _toggleButton;
 
@@ -39,7 +38,7 @@ namespace GameLogic
 
 		public void AddUnit(GameObject itemObject, int order, string pilotName)
 		{
-			CreateWidget<BattlePreparationSequenceItem>(itemObject).SetData(order, pilotName);
+			CreateWidget<BattleActionSequenceItem>(itemObject).SetData(order, pilotName);
 		}
 
 		private void ToggleExpanded()
@@ -57,27 +56,6 @@ namespace GameLogic
 		protected override void OnDestroy()
 		{
 			_toggleButton.onClick.RemoveListener(ToggleExpanded);
-		}
-	}
-
-	public sealed class BattlePreparationSequenceItem : UIWidget
-	{
-		private TextMeshProUGUI _sequenceNumber;
-		private TextMeshProUGUI _pilotInitial;
-		private TextMeshProUGUI _pilotName;
-
-		protected override void BindMemberProperty()
-		{
-			_sequenceNumber = FindChildComponent<TextMeshProUGUI>("SequenceNumber");
-			_pilotInitial = FindChildComponent<TextMeshProUGUI>("PliotSlot/PilotInitial");
-			_pilotName = FindChildComponent<TextMeshProUGUI>("PilotName");
-		}
-
-		public void SetData(int order, string pilotName)
-		{
-			_sequenceNumber.text = order.ToString();
-			_pilotInitial.text = pilotName.Substring(0, 1);
-			_pilotName.text = pilotName;
 		}
 	}
 }

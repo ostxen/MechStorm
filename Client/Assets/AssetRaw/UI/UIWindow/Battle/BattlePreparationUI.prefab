@@ -2148,7 +2148,7 @@ MonoBehaviour:
   - {fileID: 4127144417661277325}
   - {fileID: 8081592917067268759}
   genCodePath: Assets/GameScripts/HotFix/GameLogic/UI/Gen
-  className: BattlcUnitsActionSequenceWidget
+  className: BattleActionSequenceWidget
   impCodePath: Assets/GameScripts/HotFix/GameLogic/UI/Battle/Widget
   isGenImpClass: 1
   uiType: UIWidget

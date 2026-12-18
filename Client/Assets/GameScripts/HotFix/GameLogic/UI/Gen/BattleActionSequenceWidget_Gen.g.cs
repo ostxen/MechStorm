@@ -13,12 +13,14 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class ActionControlItem : UIWidget
+	public partial class BattleActionSequenceWidget : UIWidget
 	{
 		#region 脚本工具生成的代码
 
 		private UIBindComponent m_bindComponent;
-		private Button m_btnConfirm = null!;
+		private Image m_imgArrow = null!;
+		private RectTransform m_rectTipDesc = null!;
+		private RectTransform m_rectContent = null!;
 
 		protected override void ScriptGenerator()
 		{
@@ -28,16 +30,14 @@ namespace GameLogic
 				Log.Error($"根物体: {gameObject.name} 缺少组件 UIBindComponent, 请检查！！！");
 				return;
 			}
-			m_btnConfirm = m_bindComponent.GetComponent<Button>(0);
-			m_btnConfirm.onClick.RemoveAllListeners();
-			m_btnConfirm.onClick.AddListener(UniTask.UnityAction(OnClickConfirmBtn));
+			m_imgArrow = m_bindComponent.GetComponent<Image>(0);
+			m_rectTipDesc = m_bindComponent.GetComponent<RectTransform>(1);
+			m_rectContent = m_bindComponent.GetComponent<RectTransform>(2);
 		}
 
 		#endregion
 
 		#region 事件
-
-		private partial UniTaskVoid OnClickConfirmBtn();
 
 		#endregion
 	}

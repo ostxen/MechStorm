@@ -329,7 +329,7 @@ MonoBehaviour:
   - {fileID: 1981625794}
   - {fileID: 1526390740}
   genCodePath: Assets/GameScripts/HotFix/GameLogic/UI/Gen
-  className: CancleCommandItem
+  className: CancelCommandButton
   impCodePath: Assets/GameScripts/HotFix/GameLogic/UI/Battle
   isGenImpClass: 1
   uiType: UIWidget

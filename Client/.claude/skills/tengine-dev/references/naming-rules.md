@@ -11,13 +11,33 @@
 | 模块接口 | `IXxxModule` | `IResourceModule` |
 | 模块实现 | `XxxModule` | `ResourceModule` |
 | 事件接口 | `IXxxEvent` / `IXxxUI` + `[EventInterface]` | `ILoginUI` |
-| UIWindow 子类 | `XxxUI` / `XxxWindow` | `BattleMainUI` |
-| UIWidget 子类 | `XxxWidget` / `XxxItem` | `SkillSlotWidget` |
+| UIWindow 子类 | `XxxUI` | `BattleHUDUI` |
+| UIWidget 子类 | 专用控件名 / `XxxItem` / `XxxWidget` | `SkillSlot`、`WeaponItem`、`CombatInfoWidget` |
 | 流程状态 | `ProcedureXxx` | `ProcedureLogin` |
 | 状态机状态 | `XxxState` | `IdleState` |
 | 系统类 | `XxxSystem` | `LoginSystem` |
 | 配置类（Luban） | `TbXxx` / `Xxx`（行数据） | `TbItem` / `Item` |
 | 内存池对象 | 实现 `IMemory` | `DamageInfo : IMemory` |
+
+#### UI 类型按主要职责命名
+
+先确定框架角色，再判断**整个控件**对外提供什么。独立开关、由框架管理的 `UIWindow` 用 `XxxUI`。`UIWidget` 是生命周期基类，不是必选后缀。子控件按 **准确的专用名 → Item → Widget** 顺序选择，业务名在前，只保留一个角色后缀。
+
+| 角色 | 选择条件 | 示例 |
+|------|----------|------|
+| `Bar` | 展示比例、容量、进度或分段资源；也用于约定俗成的操作栏、导航栏。仅外形狭长不算 | `DurabilityBar`、`ActionPointBar`、`SkillBar` |
+| `Button` | 主要用于触发一个操作，而不是展示可选数据 | `BattleActionButton`、`CancelCommandButton` |
+| `Slot` | 表示可替换内容的位置，空着时位置仍在 | `SkillSlot`、`WeaponSlot` |
+| `Nameplate` | 跟随单位的常驻头顶铭牌 | `BattleUnitNameplate` |
+| `Popup` | 从指定位置短暂弹出、自动消失的非阻塞反馈，例如跟随单位头顶的状态变化飘条 | `BattleUnitStatusChangePopup` |
+| `Banner` | 突出展示的事件播报、公告或宣传横幅，例如回合开始、胜利或活动宣传。不因提示外形狭长就使用此名 | `BattleRoundBanner`、`HomeEventBanner` |
+| `Icon` / `Badge` / `Portrait` | 主体是图标、附加标识或头像 | `FactionIcon`、`ActionCompleteBadge`、`PilotPortrait` |
+| `Item` | 主要展示同类集合中的一条数据，可附带选择、点击等操作 | `WeaponItem`、`BattleActionSequenceItem`、`BattleUnitStatisticsItem` |
+| `Widget` | 承担完整局部功能、没有更准确专用名的复合组件 | `BattleUnitStatusWidget`、`BattleActionSequenceWidget`、`CombatInfoWidget` |
+
+- 看主要职责，不看实例数量、是否动态创建、是否使用对象池或是否有可点击的子节点。武器选项是 `WeaponItem`，固定武器位置是 `WeaponSlot`；行动顺序组件管理多个行动顺序条目。铭牌含耐久条，但铭牌本身不是 `Bar`。
+- 不叠加 `BarWidget`、`ButtonItem`、`NameplateBar` 等后缀。`m_item_` 是生成器识别子控件的节点前缀，不要求业务类型以 `Item` 结尾。
+- 主脚本文件与类型同名。按类型名加载的独立预制体与类型同名；布局变体保留区分标识。改名时同步绑定来源（如 `UIBindComponent` 的类名）、生成的 partial 与引用、资源地址、节点查找路径、预览和测试。保留资源 GUID，不改变绑定顺序。
 
 #### 字段与方法
 

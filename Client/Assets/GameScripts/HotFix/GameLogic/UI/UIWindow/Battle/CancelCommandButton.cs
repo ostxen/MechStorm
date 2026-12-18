@@ -6,7 +6,7 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class CancleCommandItem
+	public partial class CancelCommandButton
 	{
 		#region 事件
 

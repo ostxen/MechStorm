@@ -13,11 +13,12 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class BattleAbiltiesWidget : UIWidget
+	public partial class BattleActionButton : UIWidget
 	{
 		#region 脚本工具生成的代码
 
 		private UIBindComponent m_bindComponent;
+		private Button m_btnConfirm = null!;
 
 		protected override void ScriptGenerator()
 		{
@@ -27,11 +28,16 @@ namespace GameLogic
 				Log.Error($"根物体: {gameObject.name} 缺少组件 UIBindComponent, 请检查！！！");
 				return;
 			}
+			m_btnConfirm = m_bindComponent.GetComponent<Button>(0);
+			m_btnConfirm.onClick.RemoveAllListeners();
+			m_btnConfirm.onClick.AddListener(UniTask.UnityAction(OnClickConfirmBtn));
 		}
 
 		#endregion
 
 		#region 事件
+
+		private partial UniTaskVoid OnClickConfirmBtn();
 
 		#endregion
 	}

@@ -6,7 +6,7 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class ActionControlItem
+	public partial class ActionControlButton
 	{
 		#region 事件
 

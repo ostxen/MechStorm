@@ -3,7 +3,7 @@ using Cysharp.Threading.Tasks;
 
 namespace GameLogic
 {
-	public partial class ActionButtonItem
+	public partial class BattleActionButton
 	{
 		public event Action Clicked;
 

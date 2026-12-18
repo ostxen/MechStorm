@@ -13,7 +13,7 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class BattleUnitStatusItem : UIWidget
+	public partial class BattleUnitStatusWidget : UIWidget
 	{
 		#region 脚本工具生成的代码
 

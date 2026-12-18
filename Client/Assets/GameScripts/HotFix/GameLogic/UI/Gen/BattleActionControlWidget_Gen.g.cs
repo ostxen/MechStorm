@@ -18,9 +18,9 @@ namespace GameLogic
 		#region 脚本工具生成的代码
 
 		private UIBindComponent m_bindComponent;
-		private ActionButtonItem _standby = null!;
+		private BattleActionButton _standby = null!;
 		private GameObject m_goAbilityConfirm = null!;
-		private ActionButtonItem _attack = null!;
+		private BattleActionButton _attack = null!;
 		private Button m_btnCancel = null!;
 		private CommandOperationWidget _commandOperation = null!;
 
@@ -32,9 +32,9 @@ namespace GameLogic
 				Log.Error($"根物体: {gameObject.name} 缺少组件 UIBindComponent, 请检查！！！");
 				return;
 			}
-			_standby = CreateWidget<ActionButtonItem>(m_bindComponent.GetComponent<RectTransform>(0).gameObject);
+			_standby = CreateWidget<BattleActionButton>(m_bindComponent.GetComponent<RectTransform>(0).gameObject);
 			m_goAbilityConfirm = m_bindComponent.GetComponent<RectTransform>(1).gameObject;
-			_attack = CreateWidget<ActionButtonItem>(m_bindComponent.GetComponent<RectTransform>(2).gameObject);
+			_attack = CreateWidget<BattleActionButton>(m_bindComponent.GetComponent<RectTransform>(2).gameObject);
 			m_btnCancel = m_bindComponent.GetComponent<Button>(3);
 			m_btnCancel.onClick.RemoveAllListeners();
 			m_btnCancel.onClick.AddListener(UniTask.UnityAction(OnClickCancelBtn));

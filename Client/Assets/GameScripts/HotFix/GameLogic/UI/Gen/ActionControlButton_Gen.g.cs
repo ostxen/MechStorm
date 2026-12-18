@@ -13,14 +13,12 @@ using TEngine;
 
 namespace GameLogic
 {
-	public partial class CancleCommandItem : UIWidget
+	public partial class ActionControlButton : UIWidget
 	{
 		#region 脚本工具生成的代码
 
 		private UIBindComponent m_bindComponent;
-		private Image m_imgBackground = null!;
-		private TextMeshProUGUI m_tmpSelectTargetLable = null!;
-		private Button m_btnCancelCommand = null!;
+		private Button m_btnConfirm = null!;
 
 		protected override void ScriptGenerator()
 		{
@@ -30,18 +28,16 @@ namespace GameLogic
 				Log.Error($"根物体: {gameObject.name} 缺少组件 UIBindComponent, 请检查！！！");
 				return;
 			}
-			m_imgBackground = m_bindComponent.GetComponent<Image>(0);
-			m_tmpSelectTargetLable = m_bindComponent.GetComponent<TextMeshProUGUI>(1);
-			m_btnCancelCommand = m_bindComponent.GetComponent<Button>(2);
-			m_btnCancelCommand.onClick.RemoveAllListeners();
-			m_btnCancelCommand.onClick.AddListener(UniTask.UnityAction(OnClickCancelCommandBtn));
+			m_btnConfirm = m_bindComponent.GetComponent<Button>(0);
+			m_btnConfirm.onClick.RemoveAllListeners();
+			m_btnConfirm.onClick.AddListener(UniTask.UnityAction(OnClickConfirmBtn));
 		}
 
 		#endregion
 
 		#region 事件
 
-		private partial UniTaskVoid OnClickCancelCommandBtn();
+		private partial UniTaskVoid OnClickConfirmBtn();
 
 		#endregion
 	}
