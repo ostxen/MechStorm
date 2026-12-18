@@ -67,6 +67,8 @@ namespace MechStorm.Presentation.Cameras
         public Vector3 Focus { get; private set; }
         /// <summary>目标观察距离（世界单位）。</summary>
         public float Distance { get; private set; }
+        /// <summary>当前实际距离，包含镜头缩放过渡。</summary>
+        public float CurrentDistance => _currentDistance;
 
         /// <summary>记录原位姿并初始化状态，不立即移动场景相机。</summary>
         public BattleCameraController(UnityEngine.Camera camera, GridCoordinateConverter coordinates,

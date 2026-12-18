@@ -4,7 +4,6 @@ using MechStorm.Battle;
 using MechStorm.Battle.Data;
 using MechStorm.Battle.Units;
 using MechStorm.Presentation.Interaction;
-using MechStorm.Presentation.Units;
 using TEngine;
 
 namespace GameLogic
@@ -17,7 +16,8 @@ namespace GameLogic
         private BattleSession _session;
         private BattleHUDUI _view;
         private BattleInteractionController _controller;
-        private BattleUnitStatusPresenter _unitStatusPresenter;
+        /// <summary>行动结算后通知战场表现，操作面板不持有头顶窗口。</summary>
+        private Action _refreshUnitStatus;
         private Func<bool> _canAcceptInput;
         private CombatUnit _lastUnit;
         private readonly List<BattleActionSelection> _displayedActions = new();
@@ -34,11 +34,11 @@ namespace GameLogic
         private CombatFaction _lastFaction;
 
         public BattleHUDPresenter(BattleSession session, BattleInteractionController controller,
-            BattleUnitStatusPresenter unitStatusPresenter, BattleHUDUI view, Func<bool> canAcceptInput)
+            BattleHUDUI view, Func<bool> canAcceptInput, Action refreshUnitStatus)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _controller = controller ?? throw new ArgumentNullException(nameof(controller));
-            _unitStatusPresenter = unitStatusPresenter ?? throw new ArgumentNullException(nameof(unitStatusPresenter));
+            _refreshUnitStatus = refreshUnitStatus;
             _view = view ?? throw new ArgumentNullException(nameof(view));
             _canAcceptInput = canAcceptInput ?? throw new ArgumentNullException(nameof(canAcceptInput));
             view.ActionRequested += OnActionRequested;
@@ -250,7 +250,7 @@ namespace GameLogic
 
         private void RefreshAfterAction(bool success)
         {
-            _unitStatusPresenter.RefreshAll();
+            _refreshUnitStatus();
             // 阵营已推进但提示尚未播放时，不提前选中新阵营单位或刷新成可操作 HUD。
             if (success && !_session.IsBattleEnded && !_canAcceptInput())
             {
@@ -292,7 +292,7 @@ namespace GameLogic
             _session = null;
             _lastUnit = null;
             _controller = null;
-            _unitStatusPresenter = null;
+            _refreshUnitStatus = null;
             _canAcceptInput = null;
             _displayedActions.Clear();
             _displayedCommands.Clear();

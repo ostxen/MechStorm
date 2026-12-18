@@ -60,6 +60,9 @@ namespace MechStorm.Battle
         /// </summary>
         public Vector2Int CurrentActionStartPosition => _currentActionStartPosition;
 
+        /// <summary>查询当前阵营回合的行动记录，不按剩余 AP 推断。</summary>
+        public bool HasUnitActed(CombatUnit unit) => _turnCoordinator.HasUnitActed(unit);
+
         /// <summary>
         /// 是否已经产生最终胜负。结束后所有改变战场或推进回合的入口都会失败。
         /// </summary>

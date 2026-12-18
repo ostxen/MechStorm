@@ -73,17 +73,65 @@ namespace MechStorm.Config.Tests
             var battle = (ProcedureBattle)Field<Action>(Window<BattlePreparationUI>(), "MenuRequested").Target;
             var previous = Field<BattleRuntime>(battle, "_runtime");
             var oldRoot = previous.UnitRoot;
+            var layer = (BattleUnitOverheadUI)Window<BattleUnitOverheadUI>();
+            Assert.IsNull(Window<BattleHUDUI>(), "准备阶段不能提前加载操作面板");
+            var start = Field<Component>(Window<BattlePreparationUI>(), "m_btnEnterBattle");
+            yield return Until(() =>
+            {
+                if (Window<LoadingUI>() == null) return true;
+                Assert.IsFalse(start.gameObject.activeSelf, "加载期间不应显示开始按钮");
+                return false;
+            }, "准备加载结束");
+            Assert.IsTrue(start.gameObject.activeInHierarchy);
+            Assert.IsTrue((bool)start.GetType().GetProperty("interactable").GetValue(start));
+            Assert.IsTrue(layer.Visible);
+            Assert.IsNull(layer.GraphicRaycaster);
+            Assert.AreEqual(previous.Level.Units.Count, previous.CombatUnitVisuals.Count);
+            var children = (IList)typeof(UIBase).GetField("ListChild", Instance).GetValue(layer);
+            Assert.AreEqual(previous.Level.Units.Count, children.Count);
+            foreach (BattleUnitNameplate item in children)
+            {
+                Assert.AreSame(layer, item.OwnerWindow);
+                Assert.AreSame(layer, item.Parent);
+                Assert.AreSame(layer.transform.Find("StatusBarLayer"), item.transform.parent);
+                Assert.IsTrue(item.IsPrepare);
+            }
+            foreach (var unit in previous.Level.Units)
+            {
+                var bar = layer.transform.Find($"StatusBarLayer/Nameplate_{unit.UnitId}");
+                var fill = (RectTransform)bar.Find("Durability/BodyFill");
+                Assert.AreEqual((float)unit.MechRuntime.CurrentDurability / unit.Mech.MaxDurability, fill.anchorMax.x, .00001f);
+                var ap = bar.GetComponentInChildren<MechStorm.Presentation.UI.SegmentedSlider>(true);
+                Assert.AreEqual(unit.PilotRuntime.CurrentActionPoint, ap.Value);
+                Assert.AreEqual(unit.Pilot.MaxActionPoint, ap.MaxValue);
+            }
+            var popupLayer = layer.transform.Find("PopupLayer");
+            var unitForPopup = previous.Session.CurrentCombatUnit;
+            foreach (var title in new[] { "攻击提升", "防御提升", "移动提升", "护盾" }) layer.ShowStatusPopup(unitForPopup, title);
+            yield return Until(() => popupLayer.childCount == 4, "同机兵连续三条入场");
+            var popup = (RectTransform)popupLayer.GetChild(1);
+            var anchorBar = (RectTransform)layer.transform.Find($"StatusBarLayer/Nameplate_{unitForPopup.UnitId}");
+            Canvas.ForceUpdateCanvases();
+            Assert.AreEqual(anchorBar.anchoredPosition, popup.anchoredPosition);
+            Assert.AreEqual(anchorBar.localScale, popup.localScale);
             yield return Click<BattlePreparationUI>("m_btnEcs");
             yield return Click<BattleMenuUI>("m_btnRestart", "RestartRequested");
             Assert.IsNull(previous.Session, "重战应释放旧会话");
             yield return Until(() => battle.CurrentPhase == BattleFlowPhase.Preparation && oldRoot == null, "重战");
             var fresh = Field<BattleRuntime>(battle, "_runtime");
             Assert.AreNotSame(previous, fresh);
+            Assert.IsTrue(!popupLayer && !popup, "重战回收飘条和队列");
+            Assert.IsTrue(layer.gameObject == null, "重战后应释放头顶条画布");
+            Assert.AreNotSame(layer, Window<BattleUnitOverheadUI>());
+            Assert.IsNull(Window<BattleHUDUI>());
             Assert.IsFalse(fresh.IsPresentingAction || fresh.Session.IsBattleEnded);
             var newRoot = fresh.UnitRoot;
             yield return Click<BattlePreparationUI>("m_btnEcs");
             yield return Click<BattleMenuUI>("m_btnRetreat", "ExitRequested");
             yield return Until(() => Window<MainUI>() != null && newRoot == null, "撤退");
+            Assert.IsNull(Window<BattleHUDUI>());
+            Assert.IsNull(Window<BattleUnitOverheadUI>());
+            Assert.IsTrue(UIModule.UIRoot.Find(nameof(BattleUnitOverheadUI)) == null);
             yield return Click<MainUI>("m_btnPlay");
             yield return Until(() => Window<BattlePreparationUI>() != null && Field<Action>(Window<BattlePreparationUI>(), "MenuRequested") != null, "重新出战");
             battle = (ProcedureBattle)Field<Action>(Window<BattlePreparationUI>(), "MenuRequested").Target;
@@ -188,6 +236,16 @@ namespace MechStorm.Config.Tests
                 {
                     camera.Tick(settings.TransitionDuration);
                     damageText.Tick(0);
+                    Canvas.ForceUpdateCanvases();
+                    var status = UIModule.UIRoot.Find(nameof(BattleUnitOverheadUI));
+                    var bar = status.Find($"StatusBarLayer/Nameplate_{target.UnitId}");
+                    Assert.IsTrue(bar.gameObject.activeInHierarchy, $"头顶条未显示: {i}/{camera.Distance}");
+                    Assert.AreEqual(scroll > 0 ? 1.2f : .85f, bar.localScale.x, .001f);
+                    var ui = status.GetComponent<Canvas>().rootCanvas;
+                    var position = RectTransformUtility.WorldToScreenPoint(ui.renderMode == RenderMode.ScreenSpaceOverlay ? null : ui.worldCamera, bar.position);
+                    var head = runtime.HealthBarAnchors[target].parent.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+                    var top = head.position + Vector3.up * runtime.HealthBarAnchors[target].lossyScale.y;
+                    Assert.Less(Vector2.Distance(position, runtime.BattleCamera.WorldToScreenPoint((anchor + top) / 2f)), 1f);
                     var screen = runtime.BattleCamera.WorldToScreenPoint(anchor);
                     Assert.Greater(screen.z, 0);
                     var local = ((Vector2)screen - runtime.BattleCamera.pixelRect.center) * (1920f / runtime.BattleCamera.pixelWidth);
@@ -208,8 +266,13 @@ namespace MechStorm.Config.Tests
         /// <summary>每场从相同的行动序号开始，旧场的去重状态不能带入新场。</summary>
         private static IEnumerator PlayTurns(ProcedureBattle battle, Interrupt interrupt)
         {
+            var statusWindow = (BattleUnitOverheadUI)Window<BattleUnitOverheadUI>();
+            var originalBars = statusWindow.transform.Find("StatusBarLayer").Cast<Transform>().ToArray();
+            Assert.IsNull(Window<BattleHUDUI>());
             yield return Click<BattlePreparationUI>("m_btnEnterBattle");
             yield return Until(() => battle.CurrentPhase == BattleFlowPhase.Playing, "首回合");
+            Assert.AreSame(statusWindow, Window<BattleUnitOverheadUI>());
+            CollectionAssert.AreEqual(originalBars, statusWindow.transform.Find("StatusBarLayer").Cast<Transform>().ToArray());
             var runtime = Field<BattleRuntime>(battle, "_runtime");
             var controller = runtime.InteractionController;
             var hud = Field<object>(battle, "_hudPresenter");
@@ -219,6 +282,17 @@ namespace MechStorm.Config.Tests
             var damageText = Field<DamageTextPresenter>(runtime, "_damageText");
             var damageSummary = Field<DamageSummaryPresenter>(runtime, "_damageSummary");
             var canvas = Field<BattleHUDUI>(battle, "_hud").Canvas;
+            var statusLayer = UIModule.UIRoot.Find(nameof(BattleUnitOverheadUI));
+            Assert.AreEqual(runtime.Level.Units.Count, statusLayer.Find("StatusBarLayer").childCount);
+            foreach (var unit in runtime.Level.Units)
+            {
+                var instance = statusLayer.Find($"StatusBarLayer/Nameplate_{unit.UnitId}");
+                var apBar = instance.GetComponentInChildren<MechStorm.Presentation.UI.SegmentedSlider>(true);
+                Assert.AreEqual(unit.Pilot.MaxActionPoint, apBar.MaxValue);
+                Assert.AreEqual(unit.PilotRuntime.CurrentActionPoint, apBar.Value);
+            }
+            Assert.AreNotEqual(RenderMode.WorldSpace, statusLayer.GetComponent<Canvas>().rootCanvas.renderMode);
+            Assert.Less(statusLayer.GetComponent<Canvas>().sortingOrder, canvas.sortingOrder);
             Assert.IsNull(canvas.transform.Find("BattleDamageText"));
             Assert.IsNull(canvas.transform.Find("BattleCombo"));
             var numbers = Field<Mesh>(Field<object>(damageText, "_renderer"), "_mesh");
@@ -271,14 +345,14 @@ namespace MechStorm.Config.Tests
                     continue;
                 }
                 var target = runtime.Level.Units.Single(unit => unit.UnitId == targetId);
-                var bar = runtime.HealthBarAnchors[target].Find("UnitHealthBarCanvas");
-                var value = bar.Find("ValueText").GetComponent<UnityEngine.UI.Text>();
-                var fill = bar.Find("Background/Fill");
+                var bar = statusLayer.Find($"StatusBarLayer/Nameplate_{target.UnitId}");
+                var fill = (RectTransform)bar.Find("Durability/BodyFill");
+                var parts = (RectTransform)bar.Find("Durability/PartsFill");
                 int max = target.Mech.MaxDurability;
                 void AssertBar(int expected)
                 {
-                    Assert.AreEqual($"{expected}/{max}", value.text, $"行动 {i + 1}：目标耐久文本");
-                    Assert.AreEqual((float)expected / max, fill.localScale.x, .00001f, $"行动 {i + 1}：目标耐久填充");
+                    Assert.AreEqual(parts.anchorMin.x, parts.anchorMax.x, .00001f, "单部位结算不展示其他部位耐久");
+                    Assert.AreEqual((float)expected / max, fill.anchorMax.x, .00001f, $"行动 {i + 1}：目标耐久填充");
                 }
                 AssertBar(target.MechRuntime.CurrentDurability);
                 // 先选技能使用自身射程，普通攻击走先点目标的默认选择。
@@ -324,7 +398,7 @@ namespace MechStorm.Config.Tests
                     battle.GetType().GetMethod("RestartBattle", Instance).Invoke(battle, null);
                     Assert.IsNull(Field<object>(runtime, "_pendingHit"));
                     Assert.IsFalse(Field<Delegate>(attack, "MarkerReached")?.GetInvocationList().Any(d => d.Target == runtime) == true);
-                    yield return Until(() => root == null && !numbers && !summary, "命中前重战释放旧模型及反馈");
+                    yield return Until(() => root == null && !numbers && !summary && !statusLayer, "命中前重战释放旧模型及反馈");
                     Debug.Log("命中前重战：待处理结果与事件订阅已释放");
                     yield break;
                 }
@@ -391,7 +465,7 @@ namespace MechStorm.Config.Tests
                                 Assert.GreaterOrEqual(attack.Time, hitTime);
                                 delayedHits++;
                             }
-                            Debug.Log($"命中 {attack.Id.Value} @ {attack.Time:F3}s → {impact.Id.Value}，耐久 {result.DurabilityBefore} → {value.text}");
+                            Debug.Log($"命中 {attack.Id.Value} @ {attack.Time:F3}s → {impact.Id.Value}，耐久 {result.DurabilityBefore} → {result.DurabilityAfter}");
                         }
                         Assert.AreSame(impact, current);
                         Assert.GreaterOrEqual(current.Time, previousImpactTime, "受击动作不应重播");
@@ -428,7 +502,7 @@ namespace MechStorm.Config.Tests
             CollectionAssert.AreEqual(new[] { 0, 2, 0, 0 }, stats.Select(u => u.KillCount));
             var finalRoot = runtime.UnitRoot;
             yield return Click<BattleResultUI>("_backgroundButton", "ExitRequested");
-            yield return Until(() => Window<MainUI>() != null && finalRoot == null && !numbers && !summary, "胜利返回");
+            yield return Until(() => Window<MainUI>() != null && finalRoot == null && !numbers && !summary && !statusLayer, "胜利返回");
         }
     }
 }

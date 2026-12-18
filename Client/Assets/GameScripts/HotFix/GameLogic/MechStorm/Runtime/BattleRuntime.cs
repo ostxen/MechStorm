@@ -76,7 +76,12 @@ namespace MechStorm.Runtime
         public IReadOnlyDictionary<CombatUnit, CombatUnitVisual> CombatUnitVisuals => _combatUnitVisuals;
         public IReadOnlyDictionary<Collider, CombatUnit> CombatUnitColliders => _combatUnitColliders;
         public IReadOnlyDictionary<CombatUnit, Transform> HealthBarAnchors => _healthBarAnchors;
-        public BattleUnitStatusPresenter UnitStatusPresenter { get; private set; }
+        /// <summary>命中前保留旧耐久，避免全量刷新提前公布结果。</summary>
+        internal CombatUnit PendingHitTarget => _pendingHit?.result.TargetUnit;
+        /// <summary>实际受击时只刷新对应目标。</summary>
+        internal event Action<CombatUnit> UnitHit;
+        /// <summary>棋盘交互改变行动点或行动标记。</summary>
+        internal event Action UnitStatusChanged;
         public BattleInteractionController InteractionController { get; private set; }
         public BattleCameraController CameraController { get; private set; }
 
@@ -178,20 +183,18 @@ namespace MechStorm.Runtime
             if (!acceptInput) CancelPointerGesture();
             if (acceptInput && InteractionController.Tick(out _) != BattleInputAction.None)
             {
-                UnitStatusPresenter.RefreshAll();
+                UnitStatusChanged?.Invoke();
             }
             // 点击可能在本帧启动动作并提前推进逻辑行动者。
             if (acceptInput && !IsPresentingAction)
             {
                 RefreshCameraFocus();
             }
-            UnitStatusPresenter.RefreshFacing();
         }
 
         public void RefreshCameraFocus()
         {
             CameraController.SynchronizeActor(Session.CurrentCombatUnit);
-            UnitStatusPresenter.RefreshFacing();
         }
 
         public void CancelPointerGesture()
@@ -202,14 +205,12 @@ namespace MechStorm.Runtime
         public void TickCamera(float unscaledDeltaTime)
         {
             CameraController.Tick(unscaledDeltaTime);
-            UnitStatusPresenter.RefreshFacing();
         }
 
         public void RotateCamera(int direction)
         {
             CameraController.SynchronizeActor(Session.CurrentCombatUnit);
             CameraController.Rotate(direction);
-            UnitStatusPresenter.RefreshFacing();
         }
 
         public void ZoomCamera(float scrollDelta, GameObject ignoredGraphic = null)
@@ -279,7 +280,6 @@ namespace MechStorm.Runtime
                 _animations.Add(combatUnit, animation);
                 unitVisual.PositionRequested += animation.MoveTo;
             }
-            UnitStatusPresenter = new BattleUnitStatusPresenter(_healthBarAnchors, BattleCamera, () => _pendingHit?.result.TargetUnit);
             _ownsDefaultStyles = !GameModule.Resource.CheckLocationValid(DamageTextStyles.Address);
             _damageStyles = _ownsDefaultStyles ? ScriptableObject.CreateInstance<DamageTextStyles>()
                 : await GameModule.Resource.LoadAssetAsync<DamageTextStyles>(DamageTextStyles.Address, cancellationToken);
@@ -375,7 +375,7 @@ namespace MechStorm.Runtime
             _damageSummary.Tick(0);
             if (damage == 0) return;
             _animations[result.TargetUnit].PlayImpact(result.DurabilityAfter == 0);
-            UnitStatusPresenter.Refresh(result.TargetUnit);
+            UnitHit?.Invoke(result.TargetUnit);
         }
 
         /// <summary>命中与提前离场都要在模型销毁前解除本次订阅。</summary>
@@ -444,7 +444,6 @@ namespace MechStorm.Runtime
             BattleCamera = null;
             Coordinates = null;
             Level = null;
-            UnitStatusPresenter = null;
             _combatUnitVisuals.Clear();
             _combatUnitColliders.Clear();
             _healthBarAnchors.Clear();

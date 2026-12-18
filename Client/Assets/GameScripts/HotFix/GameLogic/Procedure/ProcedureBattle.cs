@@ -22,6 +22,8 @@ namespace GameLogic
         private BattleRuntime _runtime;
         private GameObject _mapInstance;
         private LoadingUI _loading;
+        /// <summary>从战前准备一直保留到离场的机兵信息窗口。</summary>
+        private BattleUnitOverheadUI _unitOverhead;
         private BattleHUDUI _hud;
         private BattleMenuUI _battleMenu;
         private BattleHUDPresenter _hudPresenter;
@@ -122,6 +124,7 @@ namespace GameLogic
             _loading.SetProgress(1f);
             await UniTask.Yield(cancellationToken);
             CloseLoading();
+            preparation.ShowStartControls();
             await enterBattle.Task.AttachExternalCancellation(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             GameModule.UI.CloseUI<BattlePreparationUI>();
@@ -160,7 +163,7 @@ namespace GameLogic
             await _hud.InitializeActionsAsync(maxAbilityCount);
             cancellationToken.ThrowIfCancellationRequested();
             _hudPresenter = new BattleHUDPresenter(_runtime.Session, _runtime.InteractionController,
-                _runtime.UnitStatusPresenter, _hud, CanAcceptBattleInput);
+                _hud, CanAcceptBattleInput, _unitOverhead.RefreshAll);
         }
 
         private void ShowBattleHUD()
@@ -237,11 +240,17 @@ namespace GameLogic
                 await runtime.LoadUnitViewsAsync(unit => tables.TbMechLoadout.Get(unit.Mech.Id).BodyPartId_Ref.MechId_Ref.PrefabAddress, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 runtime.InitializePresentation(bindings);
+                var status = await ShowWindowAsync<BattleUnitOverheadUI>(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                await status.InitializeAsync(runtime, bindings.CameraSettings, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                _unitOverhead = status;
                 _runtime = runtime;
                 _mapInstance = map;
             }
             catch
             {
+                if (!cancellationToken.IsCancellationRequested) GameModule.UI.CloseUI<BattleUnitOverheadUI>();
                 runtime?.Dispose();
                 ReleaseMap(map);
                 throw;
@@ -321,6 +330,8 @@ namespace GameLogic
             _hudPresenter?.Dispose();
             _hudPresenter = null;
             _hud = null;
+            GameModule.UI.CloseUI<BattleUnitOverheadUI>();
+            _unitOverhead = null;
             _runtime?.Dispose();
             _runtime = null;
             ReleaseMap(_mapInstance);

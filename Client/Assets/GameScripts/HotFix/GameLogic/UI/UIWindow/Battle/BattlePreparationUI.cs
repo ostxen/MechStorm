@@ -18,6 +18,7 @@ namespace GameLogic
 
 		protected override void OnCreate()
 		{
+			m_btnEnterBattle.gameObject.SetActive(false);
 			m_btnEnterBattle.interactable = false;
 			m_btnEcs.interactable = false;
 			m_btnBattleUnitFilter.interactable = false;
@@ -39,9 +40,15 @@ namespace GameLogic
 				var sequenceObject = await LoadItemAsync(SequenceLocation, _battleUnitActionSequences.Content, cancellationToken);
 				_battleUnitActionSequences.AddUnit(sequenceObject, i + 1, unit.Pilot.Name);
 			}
+		}
+
+		/// <summary>准备列表就绪且加载遮罩关闭后才开放操作。</summary>
+		internal void ShowStartControls()
+		{
 			_battleUnitActionSequences.SetInteractable(true);
 			m_btnEcs.interactable = true;
 			m_btnEnterBattle.interactable = true;
+			m_btnEnterBattle.gameObject.SetActive(true);
 		}
 
 		private static async UniTask<GameObject> LoadItemAsync(string location, Transform parent, CancellationToken cancellationToken)
