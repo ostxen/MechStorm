@@ -172,6 +172,7 @@ namespace GameLogic
             _runtime.RefreshCameraFocus();
             _hudPresenter.RefreshIfChanged(true);
             _hud.SetDisplayEnabled(true);
+            _unitOverhead.PresentActionPointRecoveries();
         }
 
         private async UniTask ShowResultAsync(CancellationToken cancellationToken)

@@ -114,6 +114,7 @@ namespace GameLogic
             _runtime.Tick(CanAcceptPointerInput());
             if (!_runtime.IsPresentingAction && !TryLeavePlaying())
             {
+                _unitOverhead.PresentActionPointRecoveries();
                 _hudPresenter.RefreshIfChanged();
             }
         }

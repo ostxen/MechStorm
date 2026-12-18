@@ -320,6 +320,34 @@ namespace MechStorm.Config.Tests
                 var (actorId, x, y, targetId, skill) = turns[i];
                 Debug.Log($"P1.1 行动 {i + 1}：单位 {actor.UnitId}，目标 {targetId}");
                 Assert.AreEqual(actorId, actor.UnitId);
+                if (i == 0 && interrupt == Interrupt.None)
+                {
+                    // 首轮只走位和待机，预留 1 点缺口，仍由正常行动交接触发恢复。
+                    Assert.IsTrue(actor.PilotRuntime.TrySpendActionPoint(1));
+                }
+                if (i == 4)
+                {
+                    Assert.AreEqual(2, session.CurrentRoundNumber);
+                    var popups = statusLayer.Find("PopupLayer");
+                    if (interrupt == Interrupt.None)
+                    {
+                        Assert.AreEqual(actor.Pilot.MaxActionPoint, actor.PilotRuntime.CurrentActionPoint);
+                        statusWindow.RefreshAll();
+                        yield return null;
+                        Canvas.ForceUpdateCanvases();
+                        var row = (RectTransform)popups.Cast<Transform>().Single(child => child.gameObject.activeInHierarchy);
+                        var anchor = (RectTransform)statusLayer.Find($"StatusBarLayer/Nameplate_{actor.UnitId}");
+                        Assert.AreEqual(anchor.anchoredPosition, row.anchoredPosition);
+                        var label = row.Find("MotionRoot/ContentMask/StatusName").GetComponent("TextMeshProUGUI");
+                        var text = (string)label.GetType().GetProperty("text").GetValue(label);
+                        StringAssert.Contains("职业天赋", text);
+                        StringAssert.Contains("AP", text);
+                        StringAssert.Contains("+1 ↑", text);
+                        yield return Until(() => !row.gameObject.activeSelf, "职业天赋恢复提示自然结束");
+                        Assert.AreEqual(2, popups.childCount, "刷新不能重复创建恢复提示");
+                    }
+                    else Assert.AreEqual(1, popups.childCount, "满 AP 只保留隐藏模板");
+                }
                 if (x != 0)
                 {
                     var focus = camera.Focus;

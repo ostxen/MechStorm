@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using MechStorm.Battle.Actions;
 using MechStorm.Battle.Units;
 using MechStorm.Presentation.Cameras;
 using MechStorm.Runtime;
@@ -27,6 +29,8 @@ namespace GameLogic
         private BattleUnitStatusChangeStyle _statusChangeStyle;
         /// <summary>同场共享提示实例。</summary>
         private BattleUnitStatusChangeFeed _statusChangeFeed;
+        /// <summary>本场尚未检查的第一条结算记录，与调试回显独立。</summary>
+        private int _nextRecoveryLog;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         /// <summary>开发版独立持有中文字体，不访问飘条模板层级。</summary>
         private TMPro.TMP_FontAsset _debugFont;
@@ -38,6 +42,7 @@ namespace GameLogic
         internal async UniTask InitializeAsync(BattleRuntime runtime, BattleCameraSettings settings, CancellationToken cancellationToken)
         {
             _runtime = runtime;
+            _nextRecoveryLog = runtime.Session.ActionLogs.Count;
             _settings = settings;
             var style = await GameModule.Resource.LoadAssetAsync<BattleUnitStatusChangeStyle>(nameof(BattleUnitStatusChangeStyle), cancellationToken);
             if (cancellationToken.IsCancellationRequested)
@@ -84,6 +89,29 @@ namespace GameLogic
             runtime.UnitStatusChanged += RefreshAll;
             // 动画求值晚于流程 Update，在画布提交前读取最终骨骼和镜头位姿。
             UnityEngine.Canvas.preWillRenderCanvases += ProjectAll;
+        }
+
+        /// <summary>在行动表现及阵营提示结束后，按结算顺序播放实际恢复量。</summary>
+        internal void PresentActionPointRecoveries()
+        {
+            var session = _runtime.Session;
+            var logs = session.ActionLogs;
+            while (_nextRecoveryLog < logs.Count)
+            {
+                var log = logs[_nextRecoveryLog++];
+                // 切换未行动机兵的记录没有回合字段，沿用当前阵营回合。
+                if ((log.RoundNumberAfter ?? session.CurrentRoundNumber) < 2 || !log.IsSuccess ||
+                    log.NextUnitId is not int unitId || log.ActionPointAfter - log.ActionPointBefore is not int delta || delta <= 0)
+                    continue;
+
+                if (!log.ChangeTypes.Contains(BattleActionChangeType.ActionPointRestored)) continue;
+                foreach (var unit in _nameplates.Keys)
+                {
+                    if (unit.UnitId != unitId) continue;
+                    ShowResourcePopup(unit, "职业天赋", PopupResource.AP, delta);
+                    break;
+                }
+            }
         }
 
         /// <summary>仅由确认的状态结果触发，不在普通状态刷新时重播。</summary>
