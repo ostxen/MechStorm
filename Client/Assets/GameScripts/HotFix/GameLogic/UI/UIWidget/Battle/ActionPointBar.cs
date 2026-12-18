@@ -30,7 +30,7 @@ namespace GameLogic
 
 		public void SetHighlight(int count)
 		{
-			int displayCount = Mathf.Clamp(count, 0, Mathf.RoundToInt(_actionPointSlider.value));
+			int displayCount = Mathf.Clamp(count, 0, Mathf.RoundToInt(_actionPointSlider.Value));
 			_actionPointSlider.SetHighlight(displayCount);
 		}
 

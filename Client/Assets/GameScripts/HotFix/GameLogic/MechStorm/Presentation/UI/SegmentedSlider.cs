@@ -33,7 +33,7 @@ namespace MechStorm.Presentation.UI
     }
 
     [AddComponentMenu("UI/Segmented Slider")]
-    [DisallowMultipleComponent]
+    [DisallowMultipleComponent, RequireComponent(typeof(CanvasRenderer))]
     public sealed class SegmentedSlider : MaskableGraphic
     {
         private const string ShaderName = "MechStorm/UI/SegmentedSlider";
@@ -93,7 +93,6 @@ namespace MechStorm.Presentation.UI
         protected override void OnEnable()
         {
             raycastTarget = false;
-            onCullStateChanged.RemoveAllListeners();
             base.OnEnable();
             Apply();
         }
@@ -118,7 +117,6 @@ namespace MechStorm.Presentation.UI
             _topMargin = Mathf.Max(0f, _topMargin);
             SetAllDirty();
             raycastTarget = false;
-            onCullStateChanged.RemoveAllListeners();
             if (!Application.isPlaying && !gameObject.scene.IsValid())
             {
                 return;
@@ -148,86 +146,81 @@ namespace MechStorm.Presentation.UI
             }
         }
 
-        public void SetValue(int currentValue, int maxValue)
-        {
-            _minValue = 0f;
-            _maxValue = Mathf.Max(0f, maxValue);
-            SetValue(currentValue);
-            SetVerticesDirty();
-            Apply();
-        }
+        /// <summary>行动点以零为下限，只有分段数量变化才需要重建网格。</summary>
+        public void SetValue(int currentValue, int maxValue) => SetNumericState(0f, maxValue, currentValue, _wholeNumbers);
 
-        public float minValue
+        public float MinValue
         {
             get => _minValue;
-            set
-            {
-                _minValue = value;
-                if (_maxValue < _minValue)
-                {
-                    _maxValue = _minValue;
-                }
-
-                NormalizeNumericSettings();
-                SetMaterialDirty();
-            }
+            set => SetRange(value, _maxValue);
         }
 
-        public float maxValue
+        public float MaxValue
         {
             get => _maxValue;
-            set
-            {
-                _maxValue = Mathf.Max(_minValue, value);
-                NormalizeNumericSettings();
-                SetVerticesDirty();
-                Apply();
-                SetMaterialDirty();
-            }
+            set => SetRange(_minValue, value);
         }
 
-        public bool wholeNumbers
+        public bool WholeNumbers
         {
             get => _wholeNumbers;
-            set
-            {
-                if (_wholeNumbers == value)
-                {
-                    return;
-                }
-
-                _wholeNumbers = value;
-                NormalizeNumericSettings();
-                ApplyValues();
-                SetMaterialDirty();
-            }
+            set => SetNumericState(_minValue, _maxValue, _value, value);
         }
 
-        public float value
+        public float Value
         {
             get => _value;
             set => SetValue(value);
         }
 
-        public void SetValue(float input)
-        {
-            _value = ClampValue(input);
-            ApplyValue();
-        }
+        public void SetValue(float input) => SetNumericState(_minValue, _maxValue, input, _wholeNumbers);
 
-        public void SetRange(float minValue, float maxValue)
+        public void SetRange(float minValue, float maxValue) => SetNumericState(minValue, maxValue, _value, _wholeNumbers);
+
+        /// <summary>按归一化后的实际变化分别更新数值、范围和几何。</summary>
+        private void SetNumericState(float min, float max, float input, bool whole)
         {
-            _minValue = minValue;
-            _maxValue = Mathf.Max(_minValue, maxValue);
-            NormalizeNumericSettings();
-            SetVerticesDirty();
-            Apply();
-            SetMaterialDirty();
+            if (whole)
+            {
+                min = Mathf.Round(min);
+                max = Mathf.Round(max);
+            }
+            max = Mathf.Max(min, max);
+            bool rangeChanged = min != _minValue || max != _maxValue || whole != _wholeNumbers;
+            int previousCount = SegmentCount;
+            _minValue = min;
+            _maxValue = max;
+            _wholeNumbers = whole;
+            float next = ClampValue(input);
+            if (!rangeChanged && next == _value) return;
+            _value = next;
+            bool countChanged = previousCount != SegmentCount;
+            if (countChanged)
+            {
+                _highlightCount = Mathf.Min(_highlightCount, SegmentCount);
+                SetVerticesDirty();
+            }
+            // 隐藏层首次绑定时尚未创建材质，OnEnable 会完整提交当前状态。
+            if (_runtimeMaterial == null) return;
+            if (rangeChanged)
+            {
+                _runtimeMaterial.SetFloat(MinValueProperty, min);
+                _runtimeMaterial.SetFloat(MaxValueProperty, max);
+                _runtimeMaterial.SetFloat(WholeNumbersProperty, whole ? 1f : 0f);
+            }
+            if (countChanged)
+            {
+                ApplyHighlightValues();
+                ApplyColorTexture();
+            }
+            ApplyValue();
         }
 
         public void SetFillDirection(SegmentedSliderFillDirection direction)
         {
+            if (_fillDirection == direction) return;
             _fillDirection = direction;
+            if (_runtimeMaterial != null) _runtimeMaterial.SetFloat(FillDirectionProperty, (float)direction);
             SetVerticesDirty();
             SetMaterialDirty();
         }
