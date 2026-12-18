@@ -52,7 +52,7 @@ namespace MechStorm.DamageText.Editor
         public DamageTextPlayback Playback { get; private set; }
         public RenderTexture Preview { get; private set; }
 
-        [MenuItem("MechStorm/Battle/Damage Text Preview")]
+        [MenuItem("MechStorm/Battle/Floating Feedback/Damage Text Preview")]
         private static void Open() => GetWindow<DamageTextPreviewWindow>("伤害飘字预览").Show();
 
         private void OnEnable()
