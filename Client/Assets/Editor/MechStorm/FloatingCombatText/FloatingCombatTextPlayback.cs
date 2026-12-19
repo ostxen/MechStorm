@@ -11,7 +11,7 @@ namespace MechStorm.DamageText.Editor
     public sealed class FloatingCombatTextPlayback
     {
         /// <summary>仅用于编辑器模拟，不作为战斗结算协议。</summary>
-        public enum Feedback { Damage, Healing, Miss, Dodge }
+        public enum Feedback { Damage, Healing, Miss, Dodge, Immune, Invalid, Critical, Weakness, Negative, Percent }
 
         public enum EmphasisMode { Off, All, FixedGap, Probability }
 
@@ -39,7 +39,7 @@ namespace MechStorm.DamageText.Editor
         private readonly HashSet<int> _consumedFeedbackIds = new();
         private IReadOnlyList<Record> _records = Array.Empty<Record>();
         private int _next, _columns, _rows;
-        /// <summary>混合播放时治疗、闪避和 MISS 不占用伤害强调间隔。</summary>
+        /// <summary>仅模拟伤害推进强调间隔，提示词本身不表示发生了伤害。</summary>
         private int _damageOrdinal;
         private double _time, _interval;
         private EmphasisMode _emphasis;
@@ -60,9 +60,30 @@ namespace MechStorm.DamageText.Editor
         /// <summary>以模拟秒而不是墙钟时间标注命中，变速时游标不跳动。</summary>
         public double Time => _time;
         public double LastHit => _records.Count == 0 ? 0 : _records[_records.Count - 1].Hit * _interval;
-        public double LocalEnd => LastHit + (_styles.Trajectory.Path == FloatingCombatTextPath.Stages
-            ? _styles.Trajectory.Duration : Mathf.Max(Mathf.Max(_styles.Normal.Duration, _styles.Emphasis.Duration),
-                Mathf.Max(_styles.Healing.Duration, Mathf.Max(_styles.Miss.Duration, _styles.Dodge.Duration))));
+        /// <summary>字段名供 SerializedObject 定位，取值委托用于复制和计算时长，不按字符串查找业务样式。</summary>
+        internal static readonly (string Field, string Title, Func<FloatingCombatTextStyles, FloatingCombatTextStyle> Get)[] StyleFields =
+        {
+            (nameof(FloatingCombatTextStyles.Normal), "普通伤害", s => s.Normal),
+            (nameof(FloatingCombatTextStyles.Emphasis), "强调伤害", s => s.Emphasis),
+            (nameof(FloatingCombatTextStyles.Healing), "治疗", s => s.Healing),
+            (nameof(FloatingCombatTextStyles.Miss), "未命中 · MISS", s => s.Miss),
+            (nameof(FloatingCombatTextStyles.Dodge), "闪避", s => s.Dodge),
+            (nameof(FloatingCombatTextStyles.Immune), "免疫", s => s.Immune),
+            (nameof(FloatingCombatTextStyles.Invalid), "无效", s => s.Invalid),
+            (nameof(FloatingCombatTextStyles.Critical), "暴击", s => s.Critical),
+            (nameof(FloatingCombatTextStyles.Weakness), "弱点", s => s.Weakness)
+        };
+
+        public double LocalEnd
+        {
+            get
+            {
+                if (_styles.Trajectory.Path == FloatingCombatTextPath.Stages) return LastHit + _styles.Trajectory.Duration;
+                float duration = 0;
+                foreach (var field in StyleFields) duration = Mathf.Max(duration, field.Get(_styles).Duration);
+                return LastHit + duration;
+            }
+        }
 
         public FloatingCombatTextPlayback(FloatingCombatTextSystem floatingCombatText, FloatingCombatTextStyles styles, DamageSummaryOverlay damageSummaryOverlay)
         {
@@ -156,6 +177,24 @@ namespace MechStorm.DamageText.Editor
                         break;
                     case Feedback.Dodge:
                         _floatingCombatText.ShowText("闪避", position, _styles.Dodge);
+                        break;
+                    case Feedback.Immune:
+                        _floatingCombatText.ShowText("免疫", position, _styles.Immune);
+                        break;
+                    case Feedback.Invalid:
+                        _floatingCombatText.ShowText("无效", position, _styles.Invalid);
+                        break;
+                    case Feedback.Critical:
+                        _floatingCombatText.ShowText("暴击", position, _styles.Critical);
+                        break;
+                    case Feedback.Weakness:
+                        _floatingCombatText.ShowText("弱点", position, _styles.Weakness);
+                        break;
+                    case Feedback.Negative:
+                        _floatingCombatText.ShowNumber(-record.Value, position, _styles.Normal);
+                        break;
+                    case Feedback.Percent:
+                        _floatingCombatText.ShowText($"+{record.Value}%", position, _styles.Healing);
                         break;
                     default:
                         throw new ArgumentOutOfRangeException(nameof(record.Kind));

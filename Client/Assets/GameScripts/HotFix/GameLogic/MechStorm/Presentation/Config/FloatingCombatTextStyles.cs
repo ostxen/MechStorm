@@ -16,6 +16,10 @@ namespace MechStorm.Presentation.Config
         [InspectorName("治疗")] public FloatingCombatTextStyle Healing = new() { Tint = new Color32(104, 237, 148, 255), ShowPlus = true };
         [InspectorName("未命中")] public FloatingCombatTextStyle Miss = new() { Tint = new Color32(211, 221, 239, 255) };
         [InspectorName("闪避")] public FloatingCombatTextStyle Dodge = new() { Tint = new Color32(116, 216, 255, 255) };
+        [InspectorName("免疫")] public FloatingCombatTextStyle Immune = new() { Tint = new Color32(146, 232, 219, 255), Rise = 36 };
+        [InspectorName("无效")] public FloatingCombatTextStyle Invalid = new() { Tint = new Color32(182, 189, 205, 255), Rise = 42 };
+        [InspectorName("暴击")] public FloatingCombatTextStyle Critical = new() { Tint = new Color32(255, 151, 65, 255), Size = 1.3f };
+        [InspectorName("弱点")] public FloatingCombatTextStyle Weakness = new() { Tint = new Color32(255, 217, 92, 255), Size = 1.15f };
         [Header("右侧汇总")]
         [InspectorName("连击次数")] public Color HitsTint = new Color32(255, 205, 94, 255);
         [InspectorName("总伤害")] public Color TotalTint = new Color32(255, 218, 57, 255);
