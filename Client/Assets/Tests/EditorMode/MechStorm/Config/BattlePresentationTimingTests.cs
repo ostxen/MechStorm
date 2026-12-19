@@ -106,9 +106,20 @@ namespace MechStorm.Config.Tests
                 Assert.AreEqual(unit.PilotRuntime.CurrentActionPoint, ap.Value);
                 Assert.AreEqual(unit.Pilot.MaxActionPoint, ap.MaxValue);
             }
+            var overhead = Field<BattleUnitOverheadPresenter>(battle, "_overheadPresenter");
+            Assert.IsTrue(Field<Delegate>(previous, "UnitHit").GetInvocationList().Any(d => d.Target == overhead));
+            Assert.IsTrue(Field<Delegate>(previous, "UnitStatusChanged").GetInvocationList().Any(d => d.Target == overhead));
+            // 在真实窗口中检查回显的开关和游标，不补播启用前的历史。
+            var toggle = Field<Action>(layer, "DebugToggleRequested");
+            var update = Field<Action<float>>(layer, "DebugUpdated");
+            toggle();
+            update(0);
+            Assert.AreEqual(1, layer.transform.Cast<Transform>().Count(row => row.name == "DebugFeedRow" && row.gameObject.activeSelf));
+            toggle();
+            Assert.IsFalse(layer.transform.Cast<Transform>().Any(row => row.name == "DebugFeedRow" && row.gameObject.activeSelf));
             var popupLayer = layer.transform.Find("PopupLayer");
             var unitForPopup = previous.Session.CurrentCombatUnit;
-            foreach (var title in new[] { "攻击提升", "防御提升", "移动提升", "护盾" }) layer.ShowStatusPopup(unitForPopup, title);
+            foreach (var title in new[] { "攻击提升", "防御提升", "移动提升", "护盾" }) layer.ShowStatusPopup(unitForPopup.UnitId, title);
             yield return Until(() => popupLayer.childCount == 4, "同机兵连续三条入场");
             var popup = (RectTransform)popupLayer.GetChild(1);
             var anchorBar = (RectTransform)layer.transform.Find($"StatusBarLayer/Nameplate_{unitForPopup.UnitId}");
@@ -118,6 +129,10 @@ namespace MechStorm.Config.Tests
             yield return Click<BattlePreparationUI>("m_btnEcs");
             yield return Click<BattleMenuUI>("m_btnRestart", "RestartRequested");
             Assert.IsNull(previous.Session, "重战应释放旧会话");
+            Assert.IsFalse(Field<Delegate>(previous, "UnitHit")?.GetInvocationList().Any(d => d.Target == overhead) == true);
+            Assert.IsFalse(Field<Delegate>(previous, "UnitStatusChanged")?.GetInvocationList().Any(d => d.Target == overhead) == true);
+            Assert.IsNull(Field<Delegate>(layer, "DebugToggleRequested"));
+            Assert.IsNull(Field<Delegate>(layer, "DebugUpdated"));
             yield return Until(() => battle.CurrentPhase == BattleFlowPhase.Preparation && oldRoot == null, "重战");
             var fresh = Field<BattleRuntime>(battle, "_runtime");
             Assert.AreNotSame(previous, fresh);
@@ -333,7 +348,7 @@ namespace MechStorm.Config.Tests
                     if (interrupt == Interrupt.None)
                     {
                         Assert.AreEqual(actor.Pilot.MaxActionPoint, actor.PilotRuntime.CurrentActionPoint);
-                        statusWindow.RefreshAll();
+                        Field<BattleUnitOverheadPresenter>(battle, "_overheadPresenter").RefreshAll();
                         yield return null;
                         Canvas.ForceUpdateCanvases();
                         var row = (RectTransform)popups.Cast<Transform>().Single(child => child.gameObject.activeInHierarchy);

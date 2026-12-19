@@ -22,8 +22,8 @@ namespace GameLogic
         private BattleRuntime _runtime;
         private GameObject _mapInstance;
         private LoadingUI _loading;
-        /// <summary>从战前准备一直保留到离场的机兵信息窗口。</summary>
-        private BattleUnitOverheadUI _unitOverhead;
+        /// <summary>战前准备至离场的机兵头顶信息展示决策。</summary>
+        private BattleUnitOverheadPresenter _overheadPresenter;
         private BattleHUDUI _hud;
         private BattleMenuUI _battleMenu;
         private BattleHUDPresenter _hudPresenter;
@@ -163,7 +163,7 @@ namespace GameLogic
             await _hud.InitializeActionsAsync(maxAbilityCount);
             cancellationToken.ThrowIfCancellationRequested();
             _hudPresenter = new BattleHUDPresenter(_runtime.Session, _runtime.InteractionController,
-                _hud, CanAcceptBattleInput, _unitOverhead.RefreshAll);
+                _hud, CanAcceptBattleInput, _overheadPresenter.RefreshAll);
         }
 
         private void ShowBattleHUD()
@@ -172,7 +172,7 @@ namespace GameLogic
             _runtime.RefreshCameraFocus();
             _hudPresenter.RefreshIfChanged(true);
             _hud.SetDisplayEnabled(true);
-            _unitOverhead.PresentActionPointRecoveries();
+            _overheadPresenter.PresentActionPointRecoveries();
         }
 
         private async UniTask ShowResultAsync(CancellationToken cancellationToken)
@@ -243,9 +243,10 @@ namespace GameLogic
                 runtime.InitializePresentation(bindings);
                 var status = await ShowWindowAsync<BattleUnitOverheadUI>(cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                await status.InitializeAsync(runtime, bindings.CameraSettings, cancellationToken);
+                var presenter = new BattleUnitOverheadPresenter(runtime, status);
+                await presenter.InitializeAsync(bindings.CameraSettings, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
-                _unitOverhead = status;
+                _overheadPresenter = presenter;
                 _runtime = runtime;
                 _mapInstance = map;
             }
@@ -331,8 +332,9 @@ namespace GameLogic
             _hudPresenter?.Dispose();
             _hudPresenter = null;
             _hud = null;
+            _overheadPresenter?.Dispose();
+            _overheadPresenter = null;
             GameModule.UI.CloseUI<BattleUnitOverheadUI>();
-            _unitOverhead = null;
             _runtime?.Dispose();
             _runtime = null;
             ReleaseMap(_mapInstance);
