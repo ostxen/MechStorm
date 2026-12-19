@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MechStorm.TransientNotifications.Core;
 namespace MechStorm.TransientNotifications.Presentation
 {
@@ -26,7 +27,7 @@ namespace MechStorm.TransientNotifications.Presentation
         /// <summary>让位和补位用时。</summary>
         private readonly float _moveSeconds;
         /// <summary>同屏峰值内复用布局行，窗口独立管理实际控件。</summary>
-        private readonly System.Collections.Generic.Stack<NotificationEntry<TContent, TView>> _freeRows = new();
+        private readonly Stack<NotificationEntry<TContent, TView>> _freeRows = new();
 
         /// <summary>布局时间与消息间隔分别配置。</summary>
         protected StackedNotificationFeed(int capacity, float interval, NotificationStackDirection direction, float spacing, float moveSeconds,
