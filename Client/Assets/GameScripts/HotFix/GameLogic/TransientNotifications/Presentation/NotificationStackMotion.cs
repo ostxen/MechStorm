@@ -3,10 +3,10 @@ using System;
 namespace MechStorm.TransientNotifications.Presentation
 {
     /// <summary>旧消息相对最新消息的方向。</summary>
-    public enum TransientNotificationStackDirection { Up, Down }
+    public enum NotificationStackDirection { Up, Down }
 
     /// <summary>单条的纵向运动，只接收目标距离和时间，不引用任何视图。</summary>
-    public struct TransientNotificationStackMotion
+    public struct NotificationStackMotion
     {
         /// <summary>中途改向时保留当时位置。</summary>
         private float _from, _to;

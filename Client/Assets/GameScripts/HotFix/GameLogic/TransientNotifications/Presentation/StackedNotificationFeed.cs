@@ -2,7 +2,7 @@ using MechStorm.TransientNotifications.Core;
 namespace MechStorm.TransientNotifications.Presentation
 {
     /// <summary>行状态和视图同进同出，跳过整段寿命时无需创建控件。</summary>
-    public sealed class TransientNotificationEntry<TContent, TView>
+    public sealed class NotificationEntry<TContent, TView>
     {
         /// <summary>首帧绑定前保留的消息。</summary>
         internal TContent Content;
@@ -11,13 +11,13 @@ namespace MechStorm.TransientNotifications.Presentation
         /// <summary>只有到达最终显示帧才绑定。</summary>
         internal bool Bound;
         /// <summary>行移动不需要访问显示实例。</summary>
-        internal TransientNotificationStackMotion Layout;
+        internal NotificationStackMotion Layout;
         /// <summary>已提交到窗口的实例。</summary>
         public TView View { get; internal set; }
     }
 
     /// <summary>按消息顺序重建目标位置，绑定和采样只发生在最终画面。</summary>
-    public abstract class StackedTransientNotificationPresenter<TContent, TView> : TransientNotificationPresenter<TContent, TransientNotificationEntry<TContent, TView>>
+    public abstract class StackedNotificationFeed<TContent, TView> : NotificationFeed<TContent, NotificationEntry<TContent, TView>>
     {
         /// <summary>上正下负。</summary>
         private readonly float _direction;
@@ -26,13 +26,13 @@ namespace MechStorm.TransientNotifications.Presentation
         /// <summary>让位和补位用时。</summary>
         private readonly float _moveSeconds;
         /// <summary>同屏峰值内复用布局行，窗口独立管理实际控件。</summary>
-        private readonly System.Collections.Generic.Stack<TransientNotificationEntry<TContent, TView>> _freeRows = new();
+        private readonly System.Collections.Generic.Stack<NotificationEntry<TContent, TView>> _freeRows = new();
 
         /// <summary>布局时间与消息间隔分别配置。</summary>
-        protected StackedTransientNotificationPresenter(int capacity, float interval, TransientNotificationStackDirection direction, float spacing, float moveSeconds,
-            TransientNotificationOverflowPolicy overflow = TransientNotificationOverflowPolicy.Wait) : base(capacity, interval, overflow)
+        protected StackedNotificationFeed(int capacity, float interval, NotificationStackDirection direction, float spacing, float moveSeconds,
+            NotificationOverflowPolicy overflow = NotificationOverflowPolicy.Wait) : base(capacity, interval, overflow)
         {
-            _direction = direction == TransientNotificationStackDirection.Up ? 1 : -1;
+            _direction = direction == NotificationStackDirection.Up ? 1 : -1;
             _spacing = spacing;
             _moveSeconds = moveSeconds;
         }
@@ -47,16 +47,16 @@ namespace MechStorm.TransientNotifications.Presentation
         protected abstract void ApplyViewState(TView item, int index, float offset);
 
         /// <summary>分配行状态，不触碰实际 UI。</summary>
-        protected sealed override TransientNotificationEntry<TContent, TView> BindEntry(TContent content, bool first)
+        protected sealed override NotificationEntry<TContent, TView> BindEntry(TContent content, bool first)
         {
-            var row = _freeRows.Count > 0 ? _freeRows.Pop() : new TransientNotificationEntry<TContent, TView>();
+            var row = _freeRows.Count > 0 ? _freeRows.Pop() : new NotificationEntry<TContent, TView>();
             row.Content = content;
             row.First = first;
             return row;
         }
 
         /// <summary>跳过的消息没有显示实例需要回收。</summary>
-        protected sealed override void ReleaseEntry(TransientNotificationEntry<TContent, TView> row)
+        protected sealed override void ReleaseEntry(NotificationEntry<TContent, TView> row)
         {
             if (row.Bound) ReleaseView(row.View);
             row.Content = default;

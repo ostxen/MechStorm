@@ -4,13 +4,13 @@ using NUnit.Framework;
 namespace MechStorm.Presentation.Tests
 {
     /// <summary>直接驱动纯调度器，不创建视图。</summary>
-    public sealed class TransientNotificationSchedulerTests
+    public sealed class NotificationSchedulerTests
     {
         /// <summary>中途所有活动项退场，待播消息仍保留入队时的批次身份。</summary>
         [Test]
         public void SequentialFeedKeepsBatchAcrossEmptyGap()
         {
-            var scheduler = new TransientNotificationScheduler<int>(1, 2);
+            var scheduler = new NotificationScheduler<int>(1, 2);
             scheduler.Enqueue(1, 1);
             Assert.IsTrue(scheduler.Changes[0].First);
             scheduler.Enqueue(2, 3);
@@ -29,7 +29,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void StaggeredFeedReleasesFirstAvailableSlot()
         {
-            var scheduler = new TransientNotificationScheduler<int>(2, .25f);
+            var scheduler = new NotificationScheduler<int>(2, .25f);
             scheduler.Enqueue(1, 5);
             scheduler.Enqueue(2, .5f);
             scheduler.Enqueue(3, 1);
@@ -47,8 +47,8 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void LiveFeedDropsOldestWithoutBlockingOtherChannels()
         {
-            var live = new TransientNotificationScheduler<int>(2, 0, TransientNotificationOverflowPolicy.DropOldest);
-            var other = new TransientNotificationScheduler<int>(1, 0);
+            var live = new NotificationScheduler<int>(2, 0, NotificationOverflowPolicy.DropOldest);
+            var other = new NotificationScheduler<int>(1, 0);
             other.Enqueue(7, 1);
             for (int i = 1; i <= 4; i++)
             {
@@ -69,7 +69,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void ClearStartsANewBatchImmediately()
         {
-            var scheduler = new TransientNotificationScheduler<int>(2, 3);
+            var scheduler = new NotificationScheduler<int>(2, 3);
             scheduler.Enqueue(1, 2);
             scheduler.Enqueue(2, 2);
             scheduler.Tick(1);
@@ -88,7 +88,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void SimultaneousExpiryPrecedesQueuedStart()
         {
-            var scheduler = new TransientNotificationScheduler<string>(2, 0);
+            var scheduler = new NotificationScheduler<string>(2, 0);
             scheduler.Enqueue("重复", 1);
             scheduler.Enqueue("重复", 1);
             scheduler.Enqueue("新项", 2);
@@ -107,7 +107,7 @@ namespace MechStorm.Presentation.Tests
         [TestCase(0f, .3f)]
         public void DecimalBoundaryStartsOnTime(float first, float second)
         {
-            var scheduler = new TransientNotificationScheduler<int>(2, .3f);
+            var scheduler = new NotificationScheduler<int>(2, .3f);
             scheduler.Enqueue(1, 1);
             scheduler.Enqueue(2, 1);
             scheduler.Tick(first);
@@ -124,9 +124,9 @@ namespace MechStorm.Presentation.Tests
         public void FinishAtMeasuredTime(int count, int capacity)
         {
             const float duration = 1.4200000762939453f;
-            var scheduler = new TransientNotificationScheduler<int>(capacity, .3f);
+            var scheduler = new NotificationScheduler<int>(capacity, .3f);
             for (int i = 0; i < count; i++) scheduler.Enqueue(i, duration);
-            double end = TransientNotificationScheduler<int>.CalculateBatchDuration(count, duration, capacity, .3f);
+            double end = NotificationScheduler<int>.CalculateBatchDuration(count, duration, capacity, .3f);
             scheduler.Tick(end - .001);
             Assert.AreEqual(1, scheduler.Count);
             scheduler.Tick(.001);

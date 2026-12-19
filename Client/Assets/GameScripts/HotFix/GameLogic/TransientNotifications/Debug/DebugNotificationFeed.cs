@@ -8,7 +8,7 @@ using UnityEngine;
 namespace MechStorm.TransientNotifications.Debugging
 {
     /// <summary>只接收已格式化文本，不依赖任何战斗类型。</summary>
-    internal sealed class DebugTransientNotificationFeed : StackedTransientNotificationPresenter<string, TextMeshProUGUI>
+    internal sealed class DebugNotificationFeed : StackedNotificationFeed<string, TextMeshProUGUI>
     {
         /// <summary>窗口负责父节点和字体资源的生命周期。</summary>
         private readonly Transform _parent;
@@ -18,7 +18,7 @@ namespace MechStorm.TransientNotifications.Debugging
         private readonly Stack<TextMeshProUGUI> _free = new();
 
         /// <summary>满载时让最旧消息让位。</summary>
-        public DebugTransientNotificationFeed(Transform parent, TMP_FontAsset font) : base(6, 0, TransientNotificationStackDirection.Down, 30, 0, TransientNotificationOverflowPolicy.DropOldest)
+        public DebugNotificationFeed(Transform parent, TMP_FontAsset font) : base(6, 0, NotificationStackDirection.Down, 30, 0, NotificationOverflowPolicy.DropOldest)
         {
             _parent = parent;
             _font = font;

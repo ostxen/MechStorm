@@ -20,14 +20,14 @@ namespace GameLogic
         private readonly Dictionary<RectTransform, UnitStatusChangeFeed> _lanes = new();
 
         /// <summary>按机兵向上堆叠，同窗口共享显示实例。</summary>
-        private sealed class UnitStatusChangeFeed : StackedTransientNotificationPresenter<BattleUnitStatusChangeContent, BattleUnitStatusChangePopup>
+        private sealed class UnitStatusChangeFeed : StackedNotificationFeed<BattleUnitStatusChangeContent, BattleUnitStatusChangePopup>
         {
             /// <summary>机兵间共享的样式和实例池。</summary>
             private readonly BattleUnitStatusChangeFeed _battleFeed;
 
             /// <summary>上推与新条展开同步。</summary>
             public UnitStatusChangeFeed(BattleUnitStatusChangeFeed battleFeed) : base(battleFeed._style.MaxVisible, battleFeed._style.Interval,
-                TransientNotificationStackDirection.Up, battleFeed._style.Spacing, battleFeed._style.Expand) => _battleFeed = battleFeed;
+                NotificationStackDirection.Up, battleFeed._style.Spacing, battleFeed._style.Expand) => _battleFeed = battleFeed;
 
             /// <summary>跨机兵复用时重新绑定数据和首条扫光。</summary>
             protected override BattleUnitStatusChangePopup AcquireView(BattleUnitStatusChangeContent content, bool first)
@@ -90,7 +90,7 @@ namespace GameLogic
         /// <summary>仅供等长、同帧入队的预览批次使用，时长由实际调度规则决定。</summary>
         public static double CalculateBatchDuration(BattleUnitStatusChangeStyle style, int count)
         {
-            return TransientNotificationScheduler<BattleUnitStatusChangeContent>.CalculateBatchDuration(count, style.Duration, style.MaxVisible, style.Interval);
+            return NotificationScheduler<BattleUnitStatusChangeContent>.CalculateBatchDuration(count, style.Duration, style.MaxVisible, style.Interval);
         }
 
         /// <summary>所有样式共用同一条单位队列。</summary>

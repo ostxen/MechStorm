@@ -11,14 +11,14 @@ namespace GameLogic
         /// <summary>会话追加的稳定快照。</summary>
         private readonly IReadOnlyList<BattleActionLog> _logs;
         /// <summary>独立的文本通道。</summary>
-        private readonly DebugTransientNotificationFeed _feed;
+        private readonly DebugNotificationFeed _feed;
         /// <summary>下次读取位置，关闭期间的历史不补播。</summary>
         private int _cursor;
         /// <summary>本窗口内的开关。</summary>
         private bool _enabled;
 
         /// <summary>宿主提供本场日志和输出目标。</summary>
-        public BattleActionLogPresenter(IReadOnlyList<BattleActionLog> logs, DebugTransientNotificationFeed feed)
+        public BattleActionLogPresenter(IReadOnlyList<BattleActionLog> logs, DebugNotificationFeed feed)
         {
             _logs = logs;
             _feed = feed;

@@ -4,10 +4,10 @@ using System.Collections.Generic;
 namespace MechStorm.TransientNotifications.Core
 {
     /// <summary>容量满时等待空位或淘汰最早开始的消息。</summary>
-    public enum TransientNotificationOverflowPolicy { Wait, DropOldest }
+    public enum NotificationOverflowPolicy { Wait, DropOldest }
 
     /// <summary>单通道时间线，不持有视图，也不在推进中调用外部代码。</summary>
-    public sealed class TransientNotificationScheduler<TContent>
+    public sealed class NotificationScheduler<TContent>
     {
         /// <summary>开始项追加到末尾；结束索引相对于应用此前所有变化后的列表。</summary>
         public readonly struct Change
@@ -43,12 +43,12 @@ namespace MechStorm.TransientNotifications.Core
         /// <summary>两次开始之间的最小间隔。</summary>
         private readonly float _interval;
         /// <summary>容量不足时的策略。</summary>
-        private readonly TransientNotificationOverflowPolicy _overflow;
+        private readonly NotificationOverflowPolicy _overflow;
         /// <summary>最早允许下一条开始的时刻。</summary>
         private double _next;
 
         /// <summary>容量一且等待表示串行；间隔零允许同一时刻多条开始。</summary>
-        public TransientNotificationScheduler(int capacity, float interval, TransientNotificationOverflowPolicy overflow = TransientNotificationOverflowPolicy.Wait)
+        public NotificationScheduler(int capacity, float interval, NotificationOverflowPolicy overflow = NotificationOverflowPolicy.Wait)
         {
             if (capacity < 1) throw new ArgumentOutOfRangeException(nameof(capacity));
             if (!(interval >= 0) || float.IsInfinity(interval)) throw new ArgumentOutOfRangeException(nameof(interval));
@@ -86,7 +86,7 @@ namespace MechStorm.TransientNotifications.Core
             {
                 if (Count == _capacity)
                 {
-                    if (_overflow == TransientNotificationOverflowPolicy.Wait) break;
+                    if (_overflow == NotificationOverflowPolicy.Wait) break;
                     Remove(0);
                 }
                 var (content, duration, first) = _pending.Dequeue();
@@ -111,7 +111,7 @@ namespace MechStorm.TransientNotifications.Core
         {
             double next = limit;
             for (int i = 0; i < Count; i++) next = Math.Min(next, _active[i].end);
-            if (_pending.Count > 0 && (Count < _capacity || _overflow == TransientNotificationOverflowPolicy.DropOldest))
+            if (_pending.Count > 0 && (Count < _capacity || _overflow == NotificationOverflowPolicy.DropOldest))
                 next = Math.Min(next, _next);
             Clock = next;
             for (int i = Count - 1; i >= 0; i--)
@@ -120,9 +120,9 @@ namespace MechStorm.TransientNotifications.Core
         }
 
         /// <summary>预演同一时刻入队的等长消息，不依赖显示对象或推导公式。</summary>
-        public static double CalculateBatchDuration(int count, float duration, int capacity, float interval, TransientNotificationOverflowPolicy overflow = TransientNotificationOverflowPolicy.Wait)
+        public static double CalculateBatchDuration(int count, float duration, int capacity, float interval, NotificationOverflowPolicy overflow = NotificationOverflowPolicy.Wait)
         {
-            var timeline = new TransientNotificationScheduler<TContent>(capacity, interval, overflow);
+            var timeline = new NotificationScheduler<TContent>(capacity, interval, overflow);
             for (int i = 0; i < count; i++) timeline.Enqueue(default, duration);
             while (!timeline.IsIdle) timeline.Step(double.PositiveInfinity);
             return timeline.Clock;

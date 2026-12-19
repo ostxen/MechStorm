@@ -4,17 +4,17 @@ using System.Collections.Generic;
 namespace MechStorm.TransientNotifications.Presentation
 {
     /// <summary>消费已完成的调度结果，显示实例的所有权仍属于窗口。</summary>
-    public abstract class TransientNotificationPresenter<TContent, TView>
+    public abstract class NotificationFeed<TContent, TView>
     {
         /// <summary>每个通道独立推进。</summary>
-        private readonly TransientNotificationScheduler<TContent> _scheduler;
+        private readonly NotificationScheduler<TContent> _scheduler;
         /// <summary>与调度结果同序，重复内容不合并。</summary>
         private readonly List<TView> _views = new();
 
         /// <summary>按通道配置创建独立调度器。</summary>
-        protected TransientNotificationPresenter(int capacity, float interval, TransientNotificationOverflowPolicy overflow = TransientNotificationOverflowPolicy.Wait)
+        protected NotificationFeed(int capacity, float interval, NotificationOverflowPolicy overflow = NotificationOverflowPolicy.Wait)
         {
-            _scheduler = new TransientNotificationScheduler<TContent>(capacity, interval, overflow);
+            _scheduler = new NotificationScheduler<TContent>(capacity, interval, overflow);
         }
 
         /// <summary>当前显示实例数。</summary>

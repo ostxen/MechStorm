@@ -81,7 +81,7 @@ namespace GameLogic
             if (font)
             {
                 _debugFont = font;
-                _actionLogPresenter = new BattleActionLogPresenter(runtime.Session.ActionLogs, new DebugTransientNotificationFeed(transform, font));
+                _actionLogPresenter = new BattleActionLogPresenter(runtime.Session.ActionLogs, new DebugNotificationFeed(transform, font));
             }
 #endif
             RefreshAll();

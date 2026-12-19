@@ -6,10 +6,10 @@ using NUnit.Framework;
 namespace MechStorm.Presentation.Tests
 {
     /// <summary>验证消息实例绑定和堆叠布局。</summary>
-    public sealed class TransientNotificationPresenterTests
+    public sealed class NotificationFeedTests
     {
         /// <summary>同一消息可重复绑定；每次开始和结束必须对应到唯一实例。</summary>
-        private sealed class BindingFeed : TransientNotificationPresenter<string, int>
+        private sealed class BindingFeed : NotificationFeed<string, int>
         {
             /// <summary>模拟实例标识。</summary>
             private int _next;
@@ -47,13 +47,13 @@ namespace MechStorm.Presentation.Tests
         }
 
         /// <summary>记录每条消息的纵向位置，负编号表示双倍行高。</summary>
-        private sealed class StackFeed : StackedTransientNotificationPresenter<int, int>
+        private sealed class StackFeed : StackedNotificationFeed<int, int>
         {
             /// <summary>当前画面中的消息及其偏移。</summary>
             public readonly Dictionary<int, float> Offsets = new();
 
             /// <summary>固定三条容量，移动时间独立于入场间隔。</summary>
-            public StackFeed(TransientNotificationStackDirection direction, float seconds = 1, TransientNotificationOverflowPolicy overflow = TransientNotificationOverflowPolicy.Wait)
+            public StackFeed(NotificationStackDirection direction, float seconds = 1, NotificationOverflowPolicy overflow = NotificationOverflowPolicy.Wait)
                 : base(3, 0, direction, 30, seconds, overflow) { }
 
             /// <summary>编号直接作为显示项。</summary>
@@ -79,9 +79,9 @@ namespace MechStorm.Presentation.Tests
         }
 
         /// <summary>让位未完成时再次入场，从原位置继续移动。</summary>
-        [TestCase(TransientNotificationStackDirection.Up, 1)]
-        [TestCase(TransientNotificationStackDirection.Down, -1)]
-        public void InterruptedStackKeepsCurrentPosition(TransientNotificationStackDirection direction, int sign)
+        [TestCase(NotificationStackDirection.Up, 1)]
+        [TestCase(NotificationStackDirection.Down, -1)]
+        public void InterruptedStackKeepsCurrentPosition(NotificationStackDirection direction, int sign)
         {
             var feed = new StackFeed(direction);
             feed.Enqueue(1, 5);
@@ -104,7 +104,7 @@ namespace MechStorm.Presentation.Tests
         [TestCase(20)]
         public void ShortMiddleRowClosesGapEvenWithoutPending(int steps)
         {
-            var feed = new StackFeed(TransientNotificationStackDirection.Up);
+            var feed = new StackFeed(NotificationStackDirection.Up);
             feed.Enqueue(1, 6);
             feed.Enqueue(2, 2);
             feed.Enqueue(3, 5);
@@ -120,7 +120,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void InstantDownwardStackRecyclesWithoutGaps()
         {
-            var feed = new StackFeed(TransientNotificationStackDirection.Down, 0, TransientNotificationOverflowPolicy.DropOldest);
+            var feed = new StackFeed(NotificationStackDirection.Down, 0, NotificationOverflowPolicy.DropOldest);
             for (int i = 1; i <= 8; i++) feed.Enqueue(i, 5);
             Assert.AreEqual(3, feed.Offsets.Count);
             Assert.AreEqual(-60, feed.Offsets[6]);
@@ -135,7 +135,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void SeekOnlyBindsAndSamplesSurvivors()
         {
-            var feed = new StackFeed(TransientNotificationStackDirection.Up);
+            var feed = new StackFeed(NotificationStackDirection.Up);
             for (int i = 1; i <= 9; i++) feed.Enqueue(i, 1);
             feed.Created.Clear();
             feed.Samples = 0;
@@ -151,7 +151,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void LayoutRetargetsWithoutJumping()
         {
-            var layout = new TransientNotificationStackMotion();
+            var layout = new NotificationStackMotion();
             layout.MoveTo(52, 1, .16f);
             Assert.AreEqual(26, layout.EvaluateOffset(1.08), .001);
             layout.MoveTo(0, 1.08, .16f);
