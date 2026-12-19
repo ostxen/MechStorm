@@ -53,10 +53,8 @@ namespace MechStorm.Runtime
         private int _lastAttackSequence;
         /// <summary>只有中文标签使用源字体。</summary>
         private Font _captionFont;
-        private readonly YooAsset.AssetHandle[] _digitHandles = new YooAsset.AssetHandle[10];
-        /// <summary>尚未创建配置时，本场持有临时默认样式，不归资源池管理。</summary>
+        private CombatGlyphStyle _glyphStyle;
         private FloatingCombatTextStyles _floatingStyles;
-        private bool _ownsDefaultStyles;
         /// <summary>本场相机的局部战斗飘字。</summary>
         private FloatingCombatTextSystem _floatingCombatText;
         /// <summary>单次攻击的全局汇总。</summary>
@@ -287,29 +285,20 @@ namespace MechStorm.Runtime
                 _animations.Add(combatUnit, animation);
                 unitVisual.PositionRequested += animation.MoveTo;
             }
-            _ownsDefaultStyles = !GameModule.Resource.CheckLocationValid(FloatingCombatTextStyles.Address);
-            _floatingStyles = _ownsDefaultStyles ? ScriptableObject.CreateInstance<FloatingCombatTextStyles>()
-                : await GameModule.Resource.LoadAssetAsync<FloatingCombatTextStyles>(FloatingCombatTextStyles.Address, cancellationToken);
+            _floatingStyles = await GameModule.Resource.LoadAssetAsync<FloatingCombatTextStyles>(FloatingCombatTextStyles.Address, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (!_floatingStyles) throw new InvalidOperationException($"无法加载战斗飘字配置 {FloatingCombatTextStyles.Address}。");
             _captionFont = await GameModule.Resource.LoadAssetAsync<Font>("SourceHanSansSC-Regular", cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (!_captionFont) throw new InvalidOperationException("战斗汇总缺少思源黑体。");
-            // 集中网格没有逐字组件持有图片，按本场生命周期持有十个源图句柄。
-            var sprites = new Sprite[_digitHandles.Length];
-            for (int i = 0; i < sprites.Length; i++)
-                _digitHandles[i] = GameModule.Resource.LoadAssetAsyncHandle<Sprite>($"DamageNumber_{i}");
-            for (int i = 0; i < sprites.Length; i++)
-            {
-                var handle = _digitHandles[i];
-                await handle.Task.AsUniTask().AttachExternalCancellation(cancellationToken);
-                sprites[i] = handle.AssetObject as Sprite;
-                if (!sprites[i]) throw new InvalidOperationException($"无法加载 DamageNumber_{i}：{handle.LastError}");
-            }
-            var digits = new DigitGlyphCache(sprites);
+            // 源 Sprite 由字形配置持有，离场只释放配置。
+            _glyphStyle = await GameModule.Resource.LoadAssetAsync<CombatGlyphStyle>(CombatGlyphStyle.Address, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!_glyphStyle) throw new InvalidOperationException($"无法加载战斗字形配置 {CombatGlyphStyle.Address}。");
+            var glyphCache = _glyphStyle.CreateCache();
             const float width = 1920;
-            _floatingCombatText = new FloatingCombatTextSystem(BattleCamera, digits, width, _floatingStyles.FontSize, _captionFont);
-            _damageSummaryOverlay = new DamageSummaryOverlay(BattleCamera, digits, _captionFont, width, _floatingStyles);
+            _floatingCombatText = new FloatingCombatTextSystem(BattleCamera, glyphCache, width, _floatingStyles.FontSize, _glyphStyle.ReadGlyph);
+            _damageSummaryOverlay = new DamageSummaryOverlay(BattleCamera, glyphCache, _captionFont, width, _floatingStyles);
         }
 
         /// <summary>按“动作族.动作”约定加载本场用到的库，并验证动作键。</summary>
@@ -420,9 +409,9 @@ namespace MechStorm.Runtime
             _damageSummaryOverlay?.Dispose();
             _floatingCombatText = null;
             _damageSummaryOverlay = null;
-            foreach (var handle in _digitHandles) handle?.Dispose();
-            if (_ownsDefaultStyles) UnityEngine.Object.Destroy(_floatingStyles);
-            else if (_floatingStyles) GameModule.Resource.UnloadAsset(_floatingStyles);
+            if (_glyphStyle) GameModule.Resource.UnloadAsset(_glyphStyle);
+            _glyphStyle = null;
+            if (_floatingStyles) GameModule.Resource.UnloadAsset(_floatingStyles);
             _floatingStyles = null;
             if (_captionFont) GameModule.Resource.UnloadAsset(_captionFont);
             _captionFont = null;

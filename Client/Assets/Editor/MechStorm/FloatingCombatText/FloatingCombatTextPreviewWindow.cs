@@ -8,7 +8,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.U2D;
 using Record = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.Record;
 using EmphasisMode = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.EmphasisMode;
 
@@ -18,8 +17,6 @@ namespace MechStorm.DamageText.Editor
     public sealed class FloatingCombatTextPreviewWindow : EditorWindow
     {
         private const string StylePath = "Assets/AssetRaw/Configs/" + FloatingCombatTextStyles.Address + ".asset";
-        private const string DigitAtlasPath = "Assets/AssetArt/Atlas/Atlas_SingleAtlas_DamageNumber.spriteatlasv2";
-        private const string DigitFolder = "Assets/AssetRaw/UIRaw/Atlas/SingleAtlas/DamageNumber/";
         private static readonly int[] Bursts = { 100, 150, 350, 500, 1000 };
         /// <summary>预览列表不包含正式战斗的默认路径，索引不能直接转换为轨迹枚举。</summary>
         private static readonly FloatingCombatTextPath[] Presets = { FloatingCombatTextPath.Vertical, FloatingCombatTextPath.Fan,
@@ -29,11 +26,10 @@ namespace MechStorm.DamageText.Editor
         private static readonly string[] SpeedNames = { "0.25×", "0.5×", "1×", "2×", "3×" };
         private static readonly float[] Speeds = { 0.25f, 0.5f, 1, 2, 3 };
         private static readonly string[] EmphasisNames = { "关闭", "全部强调", "固定间隔", "随机概率" };
-        /// <summary>前四项与模拟记录类型同序，混合模式只决定如何生成记录。</summary>
-        private static readonly string[] SampleNames = { "伤害", "治疗", "未命中 · MISS", "闪避", "混合" };
-        private const int Mixed = (int)Feedback.Dodge + 1;
-        private int _sample, _healing = 850;
-        private bool _healingMotion, _missMotion, _dodgeMotion;
+        /// <summary>模拟项与 Feedback 同序，最后一项用于循环生成全套样例。</summary>
+        private static readonly string[] SampleNames = { "伤害", "治疗", "未命中 · MISS", "闪避", "免疫", "无效", "暴击", "弱点", "负数", "百分比", "混合" };
+        private const int Mixed = (int)Feedback.Percent + 1;
+        private int _sample, _healing = 850, _negative = 120, _percent = 25;
         private EmphasisMode _emphasis;
         private int _gap = 1, _probability = 20;
         private int _damage = 1500, _targets = 9, _hits = 14, _speedIndex = 2;
@@ -49,7 +45,7 @@ namespace MechStorm.DamageText.Editor
         private float _panelWidth = 335, _dragOffset;
         private const float Divider = 6;
         private bool _debug;
-        private bool _normalMotion = true, _emphasisMotion;
+        private readonly HashSet<string> _expandedMotions = new() { nameof(FloatingCombatTextStyles.Normal) };
         private Scene _scene;
         private Camera _camera;
         private FloatingCombatTextStyles _shared, _asset, _styles;
@@ -87,16 +83,20 @@ namespace MechStorm.DamageText.Editor
         {
             ClearPreview();
             _fields?.Dispose();
+            _fields = null;
             if (_styles) DestroyImmediate(_styles);
-            _styles = _asset ? Instantiate(_asset) : CreateInstance<FloatingCombatTextStyles>();
+            _styles = null;
+            if (!_asset) return;
+            _styles = Instantiate(_asset);
             _styles.hideFlags = HideFlags.HideAndDontSave;
             _collapsed.Clear();
             var path = _styles.Trajectory;
             _preset = Array.IndexOf(Presets, path.Path);
-            if (_preset < 0) ApplyPreset(FloatingCombatTextPath.Vertical);
+            if (path.Path == FloatingCombatTextPath.Original) ApplyPreset(FloatingCombatTextPath.Vertical);
+            else if (_preset < 0) throw new InvalidOperationException($"未知的飘字轨迹：{path.Path}。");
             else if (path.Path == FloatingCombatTextPath.Stages)
             {
-                if (_styles.Trajectory.Stages.Count == 0) _styles.Trajectory.Stages.Add(new FloatingCombatTextMotionStage());
+                if (path.Stages.Count == 0) throw new InvalidOperationException($"{_asset.name} 使用分段轨迹但未配置阶段。");
                 _styles.Trajectory.Rebuild();
                 CollapseLaterStages();
             }
@@ -118,6 +118,7 @@ namespace MechStorm.DamageText.Editor
         {
             int index = Array.IndexOf(Presets, preset);
             if (index < 0) throw new ArgumentOutOfRangeException(nameof(preset));
+            if (!_asset || !_styles) throw new InvalidOperationException("应用预设前必须选择飘字配置来源。");
             _preset = index;
             _collapsed.Clear();
             var path = _styles.Trajectory;
@@ -138,11 +139,8 @@ namespace MechStorm.DamageText.Editor
                     Angle = preset == FloatingCombatTextPath.Radial ? 360 : 120, MinDistance = 70, MaxDistance = 115 });
             }
             CollapseLaterStages();
-            SetCurves(_styles.Normal, _asset ? _asset.Normal : new FloatingCombatTextStyle());
-            SetCurves(_styles.Emphasis, _asset ? _asset.Emphasis : new FloatingCombatTextStyle());
-            SetCurves(_styles.Healing, _asset ? _asset.Healing : new FloatingCombatTextStyle());
-            SetCurves(_styles.Miss, _asset ? _asset.Miss : new FloatingCombatTextStyle());
-            SetCurves(_styles.Dodge, _asset ? _asset.Dodge : new FloatingCombatTextStyle());
+            foreach (var field in FloatingCombatTextPlayback.StyleFields)
+                SetCurves(field.Get(_styles), field.Get(_asset));
             RefreshTrajectory();
         }
 
@@ -155,7 +153,7 @@ namespace MechStorm.DamageText.Editor
         /// <summary>每个样式拥有独立曲线，不修改来源资产。</summary>
         private void SetCurves(FloatingCombatTextStyle style, FloatingCombatTextStyle source)
         {
-            if (Presets[_preset] != FloatingCombatTextPath.Stages)
+            if (_styles.Trajectory.Path == FloatingCombatTextPath.Original || Presets[_preset] != FloatingCombatTextPath.Stages)
             {
                 style.Scale = new AnimationCurve(source.Scale.keys);
                 style.Opacity = new AnimationCurve(source.Opacity.keys);
@@ -171,6 +169,19 @@ namespace MechStorm.DamageText.Editor
         {
             EditorGUILayout.LabelField("飘字轨迹 · 实时预览", EditorStyles.boldLabel);
             var path = _styles.Trajectory;
+            bool individual = path.Path == FloatingCombatTextPath.Original;
+            if (EditorGUILayout.Toggle("按单条样式", individual) != individual)
+            {
+                if (individual) ApplyPreset(Presets[_preset]);
+                else
+                {
+                    path.Path = FloatingCombatTextPath.Original;
+                    foreach (var field in FloatingCombatTextPlayback.StyleFields)
+                        SetCurves(field.Get(_styles), field.Get(_asset));
+                    RefreshTrajectory();
+                }
+            }
+            if (path.Path == FloatingCombatTextPath.Original) return;
             using (new EditorGUILayout.HorizontalScope())
             {
                 int selected = EditorGUILayout.Popup("样式预设", _preset, PathNames);
@@ -250,17 +261,18 @@ namespace MechStorm.DamageText.Editor
         /// <summary>只提交各类型和汇总的颜色，不能把预览预设的轨迹、曲线或时长写回正式配置。</summary>
         private void ApplyColors(FloatingCombatTextStyles target)
         {
-            target.Normal.Tint = _styles.Normal.Tint;
-            target.Emphasis.Tint = _styles.Emphasis.Tint;
-            target.Healing.Tint = _styles.Healing.Tint;
-            target.Miss.Tint = _styles.Miss.Tint;
-            target.Dodge.Tint = _styles.Dodge.Tint;
+            foreach (var field in FloatingCombatTextPlayback.StyleFields)
+                field.Get(target).Tint = field.Get(_styles).Tint;
             target.HitsTint = _styles.HitsTint;
             target.TotalTint = _styles.TotalTint;
             target.CaptionTint = _styles.CaptionTint;
         }
 
-        private void OnProjectChange() => _shared = AssetDatabase.LoadAssetAtPath<FloatingCombatTextStyles>(StylePath);
+        private void OnProjectChange()
+        {
+            _shared = AssetDatabase.LoadAssetAtPath<FloatingCombatTextStyles>(StylePath);
+            if (!_asset && _styles) ResetStyles();
+        }
 
         private void RefreshColors()
         {
@@ -288,33 +300,24 @@ namespace MechStorm.DamageText.Editor
                 _asset = shared;
                 ResetStyles();
             }
-            using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode);
-            if (!GUILayout.Button(shared ? "应用颜色" : "创建正式配置", EditorStyles.toolbarButton)) return;
-            if (!shared)
-            {
-                if (System.IO.File.Exists(StylePath))
-                {
-                    _error = "配置路径已被其他文件占用：" + StylePath;
-                    return;
-                }
-                shared = CreateInstance<FloatingCombatTextStyles>();
-                ApplyColors(shared);
-                AssetDatabase.CreateAsset(shared, StylePath);
-            }
-            else
-            {
-                Undo.RecordObject(shared, "应用战斗飘字颜色");
-                ApplyColors(shared);
-                EditorUtility.SetDirty(shared);
-                AssetDatabase.SaveAssetIfDirty(shared);
-            }
-            _shared = _asset = shared;
+            using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || !shared || !_asset || !_styles);
+            if (!GUILayout.Button("应用颜色", EditorStyles.toolbarButton)) return;
+            Undo.RecordObject(shared, "应用战斗飘字颜色");
+            ApplyColors(shared);
+            EditorUtility.SetDirty(shared);
+            AssetDatabase.SaveAssetIfDirty(shared);
             EditorGUIUtility.PingObject(shared);
         }
 
         private void OnGUI()
         {
             DrawConfigToolbar();
+            if (!_asset || !_styles)
+            {
+                string message = !_shared ? "未找到正式飘字配置：" + StylePath : "请选择飘字配置来源或读取正式配置。";
+                EditorGUI.HelpBox(new Rect(5, 26, position.width - 10, 42), message, MessageType.Error);
+                return;
+            }
             float width = Mathf.Clamp(_panelWidth, 295, Mathf.Max(295, position.width - 405 - Divider));
             DrawDivider(new Rect(width, 22, Divider, position.height - 22));
             var selected = (Panel)GUI.Toolbar(new Rect(5, 26, width - 10, 23), (int)_panel, Tabs);
@@ -340,6 +343,7 @@ namespace MechStorm.DamageText.Editor
             float x = width + Divider;
             using var main = new GUILayout.AreaScope(new Rect(x, 22, position.width - x, position.height - 22));
             DrawPreviewToolbar();
+            if (!_shared) EditorGUILayout.HelpBox("未找到正式配置，不能应用颜色：" + StylePath, MessageType.Error);
             if (_error != null) EditorGUILayout.HelpBox(_error, MessageType.Error);
             var rect = GUILayoutUtility.GetRect(1, 1, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
             if (Event.current.type == EventType.Repaint)
@@ -381,15 +385,11 @@ namespace MechStorm.DamageText.Editor
 
         private void DrawAppearance()
         {
-            EditorGUILayout.LabelField("数字 · Oxanium  /  文字 · 思源黑体", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("局部飘字 · 位图字形", EditorStyles.boldLabel);
             _fields.Update();
             EditorGUILayout.PropertyField(_fields.FindProperty("FontSize"), new GUIContent("字号（需重播）"));
             if (_fields.ApplyModifiedPropertiesWithoutUndo()) ClearPreview();
-            DrawStyle("Normal", "普通伤害");
-            DrawStyle("Emphasis", "强调伤害");
-            DrawStyle("Healing", "治疗");
-            DrawStyle("Miss", "未命中 · MISS");
-            DrawStyle("Dodge", "闪避");
+            foreach (var field in FloatingCombatTextPlayback.StyleFields) DrawStyle(field.Field, field.Title);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 EditorGUILayout.LabelField("右侧汇总", EditorStyles.boldLabel);
@@ -414,11 +414,13 @@ namespace MechStorm.DamageText.Editor
         {
             DrawTrajectory();
             _fields.Update();
-            DrawMotion("Normal", "普通伤害动画", ref _normalMotion);
-            DrawMotion("Emphasis", "强调伤害动画", ref _emphasisMotion);
-            DrawMotion("Healing", "治疗动画", ref _healingMotion);
-            DrawMotion("Miss", "未命中动画", ref _missMotion);
-            DrawMotion("Dodge", "闪避动画", ref _dodgeMotion);
+            foreach (var field in FloatingCombatTextPlayback.StyleFields)
+            {
+                bool open = _expandedMotions.Contains(field.Field);
+                DrawMotion(field.Field, field.Title + "动画", ref open);
+                if (open) _expandedMotions.Add(field.Field);
+                else _expandedMotions.Remove(field.Field);
+            }
             if (_fields.ApplyModifiedPropertiesWithoutUndo()) RefreshTrajectory();
         }
 
@@ -428,6 +430,13 @@ namespace MechStorm.DamageText.Editor
             expanded = EditorGUILayout.Foldout(expanded, title, true);
             if (!expanded) return;
             var style = _fields.FindProperty(field);
+            if (_styles.Trajectory.Path == FloatingCombatTextPath.Original)
+            {
+                EditorGUILayout.PropertyField(style.FindPropertyRelative("Duration"), new GUIContent("持续秒数"));
+                EditorGUILayout.PropertyField(style.FindPropertyRelative("HorizontalSpread"), new GUIContent("水平分散"));
+                EditorGUILayout.PropertyField(style.FindPropertyRelative("Rise"), new GUIContent("上浮距离"));
+                EditorGUILayout.PropertyField(style.FindPropertyRelative("Travel"), new GUIContent("位移曲线"));
+            }
             EditorGUILayout.PropertyField(style.FindPropertyRelative("SpawnOffset"), new GUIContent("出生偏移"));
             EditorGUILayout.PropertyField(style.FindPropertyRelative("Scale"), new GUIContent("缩放曲线"));
             EditorGUILayout.PropertyField(style.FindPropertyRelative("Opacity"), new GUIContent("透明度曲线"));
@@ -441,8 +450,12 @@ namespace MechStorm.DamageText.Editor
                 _damage = Mathf.Max(0, EditorGUILayout.IntField("每条实际伤害", _damage));
             if (_sample == (int)Feedback.Healing || _sample == Mixed)
                 _healing = Mathf.Max(1, EditorGUILayout.IntField("每条治疗量", _healing));
+            if (_sample == (int)Feedback.Negative || _sample == Mixed)
+                _negative = Mathf.Max(1, EditorGUILayout.IntField("负数绝对值", _negative));
+            if (_sample == (int)Feedback.Percent || _sample == Mixed)
+                _percent = Mathf.Max(0, EditorGUILayout.IntField("百分比（%）", _percent));
             if (_sample == Mixed)
-                EditorGUILayout.HelpBox("按伤害、治疗、MISS、闪避循环，仅正伤害计入右侧汇总。", MessageType.Info);
+                EditorGUILayout.HelpBox("十种输入依次循环，仅实际伤害计入右侧汇总。免疫、无效、暴击和弱点分别使用独立样式。", MessageType.Info);
             _targets = EditorGUILayout.IntSlider("目标数", _targets, 1, 25);
             _hits = EditorGUILayout.IntSlider("播放段数", _hits, 1, 40);
             _interval = EditorGUILayout.Slider("段间隔（秒）", _interval, 0, 1);
@@ -478,7 +491,7 @@ namespace MechStorm.DamageText.Editor
             if (GUILayout.Button("范围播放", EditorStyles.toolbarButton)) PlayRange();
             if (GUILayout.Button("混合对照", EditorStyles.toolbarButton)) PlayMixed();
             GUILayout.FlexibleSpace();
-            GUILayout.Label(PathNames[_preset], EditorStyles.miniLabel);
+            GUILayout.Label(_styles.Trajectory.Path == FloatingCombatTextPath.Original ? "按单条样式" : PathNames[_preset], EditorStyles.miniLabel);
         }
 
         private void DrawPlaybackControls()
@@ -511,51 +524,45 @@ namespace MechStorm.DamageText.Editor
             GUILayout.Label($"连击 {p?.Combo ?? 0}   总伤害 {p?.Total ?? 0}", EditorStyles.miniLabel);
         }
 
-        /// <summary>同帧四个独立目标，便于直接对比数字、符号和中英文字形。</summary>
+        /// <summary>同帧每种输入一个独立目标，便于直接对比数字、符号和中英文字形。</summary>
         public void PlayMixed()
         {
             _sample = Mixed;
-            Play(4, 1, 0);
+            Play(Mixed, 1, 0);
         }
 
         public void PlayRange() => Play(_targets, _hits, _interval);
 
         /// <summary>读取已绑定的源 Sprite，避免 GetSprite 克隆和依赖图集内的排列顺序。</summary>
-        private static string LoadDigits(out Sprite[] digits)
+        private static string LoadGlyphs(out CombatGlyphStyle style)
         {
-            digits = new Sprite[10];
-            var atlas = AssetDatabase.LoadAssetAtPath<SpriteAtlas>(DigitAtlasPath);
-            if (!atlas) return "未找到伤害数字图集：" + DigitAtlasPath;
-            for (int i = 0; i < digits.Length; i++)
+            style = AssetDatabase.LoadAssetAtPath<CombatGlyphStyle>(CombatGlyphStyle.AssetPath);
+            if (!style) return "未找到战斗字形配置：" + CombatGlyphStyle.AssetPath;
+            if (!style.Atlas) return "战斗字形配置缺少图集：" + style.name;
+            foreach (var sprite in style.GetSprites())
             {
-                var sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{DigitFolder}DamageNumber_{i}.png");
-                if (!sprite) return $"缺少数字 Sprite：DamageNumber_{i}";
-                if (!sprite.packed || !atlas.CanBindTo(sprite))
-                    return $"数字 {i} 未绑定图集。请启用 Sprite Atlas V2 - Enabled 并检查图集收录。";
-                if (sprite.packingMode != SpritePackingMode.Rectangle || sprite.packingRotation != SpritePackingRotation.None)
-                    return "数字图集需关闭紧密打包与旋转，请检查图集设置后重播。";
-                if (i > 0 && (sprite.texture != digits[0].texture || sprite.rect.size != digits[0].rect.size))
-                    return "0～9 必须使用相同尺寸的原图并打包到同一张纹理。";
-                digits[i] = sprite;
+                if (!sprite.packed || !style.Atlas.CanBindTo(sprite))
+                    return $"{sprite.name} 未绑定图集。请启用 Sprite Atlas V2 - Enabled 并检查图集收录。";
             }
             return null;
         }
 
         private void Play(int targets, int hits, double interval)
         {
+            if (!_asset || !_styles) throw new InvalidOperationException("缺少飘字样式来源，请选择配置或检查 " + StylePath);
             _error = null;
             if (_floatingCombatText == null)
             {
-                _error = LoadDigits(out var digits);
+                _error = LoadGlyphs(out var glyphStyle);
                 if (_error != null) return;
-                var glyphs = new DigitGlyphCache(digits);
+                var glyphs = glyphStyle.CreateCache();
                 var captions = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetRaw/Fonts/SourceHanSansSC-Regular.otf");
                 if (!captions)
                 {
-                    _error = "战斗飘字缺少思源黑体。";
+                    _error = "战斗汇总缺少思源黑体。";
                     return;
                 }
-                _floatingCombatText = new FloatingCombatTextSystem(_camera, glyphs, Preview.width, _styles.FontSize, captions, _styles);
+                _floatingCombatText = new FloatingCombatTextSystem(_camera, glyphs, Preview.width, _styles.FontSize, glyphStyle.ReadGlyph, _styles);
                 _damageSummaryOverlay = new DamageSummaryOverlay(_camera, glyphs, captions, Preview.width, _styles);
                 Playback = new FloatingCombatTextPlayback(_floatingCombatText, _styles, _damageSummaryOverlay);
             }
@@ -566,7 +573,14 @@ namespace MechStorm.DamageText.Editor
                 {
                     int id = hit * targets + target;
                     var kind = (Feedback)(_sample == Mixed ? id % Mixed : _sample);
-                    int value = kind == Feedback.Healing ? _healing : kind == Feedback.Damage ? _damage : 0;
+                    int value = kind switch
+                    {
+                        Feedback.Damage => _damage,
+                        Feedback.Healing => _healing,
+                        Feedback.Negative => _negative,
+                        Feedback.Percent => _percent,
+                        _ => 0
+                    };
                     var record = new Record(id, hit, target, value, kind);
                     records.Add(record);
                     if (_duplicates) records.Add(record);

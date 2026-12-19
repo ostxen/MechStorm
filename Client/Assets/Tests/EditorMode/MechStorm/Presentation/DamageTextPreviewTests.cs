@@ -40,6 +40,60 @@ namespace MechStorm.Presentation.Tests
             Assert.AreEqual(_scenes, EditorSceneManager.previewSceneCount);
         }
 
+        /// <summary>提示词、负数和百分比均不构成攻击，倒拖时也不应重复累计。</summary>
+        [Test]
+        public void MixedGlyphPreviewOnlyCountsActualDamage()
+        {
+            _window.PlayMixed();
+            _window.SetPaused(true);
+            foreach (double time in new[] { 0.2, 0.0 })
+            {
+                _window.Scrub(time);
+                Assert.AreEqual(10, _window.Playback.Active);
+                Assert.AreEqual(1, _window.Playback.Combo);
+                Assert.AreEqual(1500L, _window.Playback.Total);
+                // 1500、+850、六个整词、-120、+25% 共 22 个四边形。
+                Assert.AreEqual(22 * 4, OwnedMesh().vertexCount);
+            }
+        }
+
+        /// <summary>同一帧的提示按各自时长回收，不能继承未命中或强调伤害的颜色。</summary>
+        [Test]
+        public void IndependentWordStylesDriveColorAndLifetime()
+        {
+            var styles = (FloatingCombatTextStyles)typeof(FloatingCombatTextPreviewWindow).GetField("_styles", Flags).GetValue(_window);
+            styles.Trajectory.Path = FloatingCombatTextPath.Original;
+            var words = new[] { styles.Immune, styles.Invalid, styles.Critical, styles.Weakness };
+            var colors = new[] { Color.cyan, Color.gray, Color.red, Color.yellow };
+            var records = new Record[words.Length];
+            for (int i = 0; i < words.Length; i++)
+            {
+                words[i].Tint = colors[i];
+                words[i].Duration = (i + 1) * 0.25f;
+                records[i] = new Record(i, 0, i, 0, (FloatingCombatTextPlayback.Feedback)((int)FloatingCombatTextPlayback.Feedback.Immune + i));
+            }
+            _window.Playback.Start(records, records.Length, 0);
+            var actual = OwnedMesh().colors32;
+            for (int i = 0; i < words.Length; i++) Assert.AreEqual((Color32)colors[i], actual[i * 4]);
+            _window.Scrub(0.6);
+            Assert.AreEqual(2, _window.Playback.Active);
+            Assert.Zero(_window.Playback.Combo);
+            Assert.Zero(_window.Playback.Total);
+            _window.Scrub(0);
+            Assert.AreEqual(4, _window.Playback.Active);
+        }
+
+        [Test]
+        public void MissingStyleSourceStopsPlaybackWithoutCreatingDefaults()
+        {
+            var type = typeof(FloatingCombatTextPreviewWindow);
+            type.GetField("_asset", Flags).SetValue(_window, null);
+            type.GetMethod("ResetStyles", Flags).Invoke(_window, null);
+            Assert.IsNull(type.GetField("_styles", Flags).GetValue(_window));
+            Assert.IsNull(_window.Playback);
+            Assert.Throws<System.InvalidOperationException>(() => _window.PlayRange());
+        }
+
         [UnityTest]
         public IEnumerator WindowDrawsPausesResumesAndClears()
         {
@@ -436,6 +490,10 @@ namespace MechStorm.Presentation.Tests
                 styles.Normal.Duration = 3;
                 styles.Normal.Tint = Color.cyan;
                 styles.Emphasis.Tint = Color.green;
+                styles.Immune.Tint = Color.blue;
+                styles.Invalid.Tint = Color.gray;
+                styles.Critical.Tint = Color.yellow;
+                styles.Weakness.Tint = Color.magenta;
                 styles.HitsTint = Color.magenta;
                 styles.TotalTint = new Color32(15, 66, 123, 160);
                 styles.CaptionTint = Color.blue;
@@ -455,6 +513,10 @@ namespace MechStorm.Presentation.Tests
                 type.GetMethod("ApplyColors", Flags).Invoke(_window, new object[] { target });
                 Assert.AreEqual(styles.Normal.Tint, target.Normal.Tint);
                 Assert.AreEqual(styles.Emphasis.Tint, target.Emphasis.Tint);
+                Assert.AreEqual(styles.Immune.Tint, target.Immune.Tint);
+                Assert.AreEqual(styles.Invalid.Tint, target.Invalid.Tint);
+                Assert.AreEqual(styles.Critical.Tint, target.Critical.Tint);
+                Assert.AreEqual(styles.Weakness.Tint, target.Weakness.Tint);
                 Assert.AreEqual(styles.HitsTint, target.HitsTint);
                 Assert.AreEqual(styles.TotalTint, target.TotalTint);
                 Assert.AreEqual(styles.CaptionTint, target.CaptionTint);
@@ -473,6 +535,7 @@ namespace MechStorm.Presentation.Tests
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var styles = (FloatingCombatTextStyles)typeof(FloatingCombatTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
+            var glyphStyle = UnityEditor.AssetDatabase.LoadAssetAtPath<CombatGlyphStyle>(CombatGlyphStyle.AssetPath);
             Assert.AreEqual(1, PreviewCamera.scene.rootCount);
             var renderer = OwnedMesh();
             var owned = OwnedMesh();
@@ -488,13 +551,12 @@ namespace MechStorm.Presentation.Tests
             Assert.IsEmpty(mesh.uv2);
             var uv = mesh.uv;
             var vertices = mesh.vertices;
-            float unit = styles.FontSize / 216f;
+            float unit = styles.FontSize / glyphStyle.SourceSize;
             Texture shared = null;
             for (int i = 0; i < 10; i++)
             {
                 int digit = (i + 1) % 10;
-                var sprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>(
-                    $"Assets/AssetRaw/UIRaw/Atlas/SingleAtlas/DamageNumber/DamageNumber_{digit}.png");
+                var sprite = glyphStyle.Digits[digit];
                 if (i == 0) shared = sprite.texture;
                 Assert.AreEqual(shared, sprite.texture);
                 Assert.IsTrue(sprite.packed);
@@ -505,7 +567,8 @@ namespace MechStorm.Presentation.Tests
                 Assert.AreEqual(rect.xMax, uv[v + 2].x * shared.width, 0.001f);
                 Assert.AreEqual(rect.yMax, uv[v + 2].y * shared.height, 0.001f);
                 float origin = vertices[v].x - sprite.textureRectOffset.x * unit;
-                Assert.AreEqual((i - 4.5f) * (125 * unit + 3) - 62.5f * unit, origin, 0.001f);
+                float width = sprite.rect.width * unit;
+                Assert.AreEqual((i - 4.5f) * (width + 3) - width * 0.5f, origin, 0.001f);
                 Assert.AreEqual(rect.width * unit, vertices[v + 2].x - vertices[v].x, 0.001f);
             }
             Assert.AreEqual(new Color32(255, 255, 255, 255), mesh.colors32[0]);

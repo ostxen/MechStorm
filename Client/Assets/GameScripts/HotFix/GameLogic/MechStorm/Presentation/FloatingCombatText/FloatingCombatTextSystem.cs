@@ -1,3 +1,4 @@
+using MechStorm.Presentation.CombatGlyph;
 using MechStorm.Presentation.Config;
 using System;
 using System.Collections.Generic;
@@ -11,22 +12,24 @@ namespace MechStorm.Presentation.FloatingCombatText
     {
         private struct Entry
         {
-            public string Content, Sign;
-            public bool IsText, WaitForBattleEnd;
+            public string Content;
+            public CombatGlyphLayout.Run Layout;
+            public bool WaitForBattleEnd;
             public Vector3 Position;
             public float Duration;
             public float Elapsed;
             public FloatingCombatTextStyle Style;
             public float Lane;
-            public bool Visible;
         }
 
         private readonly Camera _camera;
-        private readonly FloatingCombatTextRenderer _renderer;
+        private readonly CombatGlyphRenderer _renderer;
+        /// <summary>只在创建时匹配，索引顺序与绘制缓存一致。</summary>
+        private readonly GlyphReader _readGlyph;
+        private readonly CombatGlyphLayout _layout;
         /// <summary>仅使用样式集构造时可覆盖单条样式的上浮轨迹。</summary>
         private readonly FloatingCombatTextStyles _styles;
         private readonly List<Entry> _entries = new();
-        private bool _layoutDirty;
         private float _nextLane;
 
         public int Count => _entries.Count;
@@ -36,14 +39,16 @@ namespace MechStorm.Presentation.FloatingCombatText
         private readonly float _fontSize;
 
         /// <summary>正式战斗使用单条样式，预览可叠加可编辑轨迹。</summary>
-        public FloatingCombatTextSystem(Camera camera, DigitGlyphCache digits, float width, float fontSize, Font font, FloatingCombatTextStyles styles = null)
+        public FloatingCombatTextSystem(Camera camera, CombatGlyphCache glyphCache, float width, float fontSize, GlyphReader readGlyph, FloatingCombatTextStyles styles = null)
         {
             if (fontSize <= 0) throw new ArgumentOutOfRangeException(nameof(fontSize));
             _camera = camera;
+            _layout = new CombatGlyphLayout(glyphCache);
+            _readGlyph = readGlyph;
             _styles = styles;
             _fontSize = fontSize;
             styles?.Trajectory.Rebuild();
-            _renderer = new FloatingCombatTextRenderer(camera, width, digits, "BattleDamageText", font);
+            _renderer = new CombatGlyphRenderer(camera, width, glyphCache, "BattleDamageText");
         }
 
         /// <summary>无动画的定时数字使用相同的投影与回收路径。</summary>
@@ -78,15 +83,16 @@ namespace MechStorm.Presentation.FloatingCombatText
         private void Add(string content, bool isText, string sign, Vector3 position, float duration, FloatingCombatTextStyle style, bool waitForBattleEnd)
         {
             if (!(duration > 0) || float.IsInfinity(duration)) throw new ArgumentOutOfRangeException(nameof(duration));
-            _entries.Add(new Entry
+            var entry = new Entry
             {
-                Content = content, IsText = isText, Sign = sign, WaitForBattleEnd = waitForBattleEnd,
+                Content = content, WaitForBattleEnd = waitForBattleEnd,
+                Layout = isText ? _layout.Add(content, _readGlyph) : _layout.Add(sign, _readGlyph, content),
                 Position = position, Duration = duration, Style = style, Lane = _nextLane
-            });
+            };
+            _entries.Add(entry);
             HasPendingBattleEndText |= waitForBattleEnd;
             // 用黄金分割步长在 [-1,1) 分散，避免固定槽数与每段目标数相同时反复落在同一位置。
             if (style != null) _nextLane = Mathf.Repeat(_nextLane + 2.236068f, 2f) - 1f;
-            _layoutDirty = true;
         }
 
         /// <summary>按传入的表现时间推进；暂停时仍可重新投影。</summary>
@@ -94,30 +100,26 @@ namespace MechStorm.Presentation.FloatingCombatText
         {
             if (!(deltaTime >= 0) || float.IsInfinity(deltaTime)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
             if (_entries.Count == 0) return;
-            _renderer.BeginFrame();
             HasPendingBattleEndText = false;
             int live = 0;
+            int liveGlyphs = 0;
             for (int i = 0; i < _entries.Count; i++)
             {
                 var entry = _entries[i];
                 entry.Elapsed += deltaTime;
-                if (entry.Elapsed >= entry.Duration)
-                {
-                    _layoutDirty = true;
-                    continue;
-                }
+                if (entry.Elapsed >= entry.Duration) continue;
 
+                // 离开视野时也保留区间，重新投影时无需重新解析。
+                _layout.Retain(ref entry.Layout, ref liveGlyphs);
                 HasPendingBattleEndText |= entry.WaitForBattleEnd;
                 var screen = _camera.WorldToScreenPoint(entry.Position);
                 bool visible = screen.z >= _camera.nearClipPlane && screen.z <= _camera.farClipPlane;
-                _layoutDirty |= entry.Visible != visible;
-                entry.Visible = visible;
                 _entries[live++] = entry;
                 if (!visible) continue;
                 var style = entry.Style;
                 if (style == null)
                 {
-                    _renderer.AppendNumber(entry.Content, entry.Sign, _renderer.Project(screen), _fontSize, 0, Color.white);
+                    _layout.Append(_renderer, entry.Layout, _renderer.ScreenToRenderPosition(screen), _fontSize, 0, Color.white);
                     continue;
                 }
                 float t = entry.Elapsed / entry.Duration;
@@ -135,30 +137,29 @@ namespace MechStorm.Presentation.FloatingCombatText
                 var color = style.Tint;
                 color.a *= Mathf.Clamp01(style.Opacity.Evaluate(t));
                 float scale = Mathf.Max(0, style.Size * style.Scale.Evaluate(t));
-                var center = _renderer.Project(screen) + offset;
-                if (entry.IsText) _renderer.AppendText(entry.Content, center, _fontSize * scale, style.CharacterSpacing * scale, color);
-                else _renderer.AppendNumber(entry.Content, entry.Sign, center, _fontSize * scale, style.CharacterSpacing * scale, color);
+                var center = _renderer.ScreenToRenderPosition(screen) + offset;
+                _layout.Append(_renderer, entry.Layout, center, _fontSize * scale, style.CharacterSpacing * scale, color);
             }
             _entries.RemoveRange(live, _entries.Count - live);
+            _layout.Trim(liveGlyphs);
             // 预览段间隔可能长于寿命，保持同一轮下一段的方向序列，重播由 Clear 复位。
             if (live == 0 && _styles == null) _nextLane = 0;
-            _renderer.Submit(_layoutDirty);
-            _layoutDirty = false;
+            _renderer.UpdateMesh();
         }
 
         public void Clear()
         {
             _entries.Clear();
+            _layout.Clear();
             _nextLane = 0;
             HasPendingBattleEndText = false;
-            _renderer.BeginFrame();
-            _renderer.Submit(true);
-            _layoutDirty = false;
+            _renderer.UpdateMesh();
         }
 
         public void Dispose()
         {
             _entries.Clear();
+            _layout.Clear();
             _renderer.Dispose();
         }
     }

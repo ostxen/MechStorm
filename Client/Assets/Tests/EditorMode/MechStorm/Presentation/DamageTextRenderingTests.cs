@@ -1,3 +1,4 @@
+using MechStorm.Presentation.CombatGlyph;
 using MechStorm.Presentation.FloatingCombatText;
 using MechStorm.Presentation.DamageSummary;
 using MechStorm.Presentation.Config;
@@ -21,8 +22,9 @@ namespace MechStorm.Presentation.Tests
         /// <summary>两种绘制共用的颜色缓冲。</summary>
         private RenderTexture _target;
         /// <summary>使用工程已有的静态字形，不写入图集。</summary>
-        private readonly Sprite[] _sprites = new Sprite[10];
-        private DigitGlyphCache _digitGlyphs;
+        private CombatGlyphStyle _glyphStyle;
+        private Sprite[] _sprites;
+        private CombatGlyphCache _glyphCache;
         private Font _font;
         private FloatingCombatTextStyles _styles;
 
@@ -40,9 +42,9 @@ namespace MechStorm.Presentation.Tests
         public void SetUp()
         {
             _scene = EditorSceneManager.NewPreviewScene();
-            for (int i = 0; i < _sprites.Length; i++)
-                _sprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/AssetRaw/UIRaw/Atlas/SingleAtlas/DamageNumber/DamageNumber_{i}.png");
-            _digitGlyphs = new DigitGlyphCache(_sprites);
+            _glyphStyle = AssetDatabase.LoadAssetAtPath<CombatGlyphStyle>(CombatGlyphStyle.AssetPath);
+            _sprites = _glyphStyle.GetSprites();
+            _glyphCache = _glyphStyle.CreateCache();
             _font = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetRaw/Fonts/SourceHanSansSC-Regular.otf");
             _styles = ScriptableObject.CreateInstance<FloatingCombatTextStyles>();
             _camera = Create("Damage camera").AddComponent<Camera>();
@@ -67,6 +69,48 @@ namespace MechStorm.Presentation.Tests
         }
 
         /// <summary>只在计时外读回像素，避免 GPU 同步影响采样。</summary>
+        /// <summary>从实际源画布独立计算期望值，不依赖字符长度或裁边后的纹理宽度。</summary>
+        [Test]
+        public void MixedMetricsSeparateAdvanceFromInkAndAlignAtAllAnchors()
+        {
+            var style = Object.Instantiate(_glyphStyle);
+            try
+            {
+                int plus = Array.FindIndex(style.Extras, g => g.Text == "+");
+                var sprite = style.Extras[plus].Sprite;
+                float digit = style.Digits[0].rect.width;
+                float sign = sprite.rect.width;
+                float size = style.SourceSize;
+                var original = new CombatGlyphLayout(style.CreateCache());
+                var unchanged = original.Add("+850", style.ReadGlyph);
+                Assert.AreEqual(sign + digit * 3, unchanged.Measure(size, 0), 0.001f);
+                style.DigitMetrics.AdvanceDelta = 3;
+                style.Extras[plus].Metrics.AdvanceDelta = -15;
+                style.Extras[plus].Metrics.Offset = new Vector2(7, -4);
+                style.CenterAboveBaseline = 12;
+                var cache = style.CreateCache();
+                var layout = new CombatGlyphLayout(cache);
+                var mixed = layout.Add("+850", style.ReadGlyph);
+                var number = layout.Add("+", style.ReadGlyph, "850");
+                float width = sign - 15 + (digit + 3) * 3 + 6;
+                Assert.AreEqual(width, mixed.Measure(size, 2), 0.001f);
+                Assert.AreEqual(width, number.Measure(size, 2), 0.001f);
+                Assert.AreEqual(30, CombatGlyphLayout.Left(mixed, 30, size, 2, GlyphAlignment.Left), 0.001f);
+                Assert.AreEqual(30 - width / 2, CombatGlyphLayout.Left(mixed, 30, size, 2, GlyphAlignment.Center), 0.001f);
+                Assert.AreEqual(30 - width, CombatGlyphLayout.Left(mixed, 30, size, 2, GlyphAlignment.Right), 0.001f);
+                float x = layout.Position(number, 0, size, 2, out int index);
+                Assert.AreEqual((sign - 15) / 2, x, 0.001f);
+                var quad = cache.GetQuad(index);
+                Assert.AreEqual(sprite.textureRectOffset.x - sign / 2 + 7, quad.xMin * size, 0.001f);
+                Assert.AreEqual(sprite.textureRectOffset.y - sprite.rect.height / 2 + 8, quad.yMin * size, 0.001f);
+                Assert.AreEqual(sign - 15 + 2 + (digit + 3) / 2, layout.Position(number, 1, size, 2, out int eight), 0.001f);
+                Assert.AreEqual(8, eight);
+                style.Extras[plus].Metrics.AdvanceDelta = -sign;
+                Assert.Throws<InvalidOperationException>(() => style.CreateCache());
+            }
+            finally { Object.DestroyImmediate(style); }
+        }
+
         private Color32[] Pixels()
         {
             var previous = RenderTexture.active;
@@ -95,13 +139,13 @@ namespace MechStorm.Presentation.Tests
         private void Reference(int value, Vector3 center)
         {
             string text = value.ToString();
-            float step = 125 * 24f / 216;
+            float step = _glyphStyle.Digits[0].rect.width * 24f / _glyphStyle.SourceSize;
             for (int i = 0; i < text.Length; i++)
             {
                 var sprite = _sprites[text[i] - '0'];
                 var node = Create("Reference");
                 node.transform.position = center + Vector3.right * ((i - (text.Length - 1) * 0.5f) * step);
-                node.transform.localScale = Vector3.one * (sprite.pixelsPerUnit * 24 / 216);
+                node.transform.localScale = Vector3.one * (sprite.pixelsPerUnit * 24 / _glyphStyle.SourceSize);
                 node.AddComponent<SpriteRenderer>().sprite = sprite;
             }
         }
@@ -114,10 +158,170 @@ namespace MechStorm.Presentation.Tests
             return frame;
         }
 
+        /// <summary>组合数字、符号和整词的四角 UV 必须来自指定源图。</summary>
+        [Test]
+        public void SymbolsAndWholeWordsUseTheDigitMesh()
+        {
+            using var text = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 32, _glyphStyle.ReadGlyph);
+            text.ShowNumber(8, Vector3.zero, _styles.Healing);
+            text.ShowNumber(-1, Vector3.zero, _styles.Normal);
+            text.ShowText("-25%", Vector3.zero, _styles.Normal);
+            foreach (string word in new[] { "MISS", "闪避", "免疫", "无效", "暴击", "弱点" })
+                text.ShowText(word, Vector3.zero, _styles.Normal);
+            text.Tick(0);
+
+            string[] expected = { "CombatGlyph_Plus", "CombatGlyph_8", "CombatGlyph_Minus", "CombatGlyph_1",
+                "CombatGlyph_Minus", "CombatGlyph_2", "CombatGlyph_5", "CombatGlyph_Percent", "CombatGlyph_Miss",
+                "CombatGlyph_Dodge", "CombatGlyph_Immune", "CombatGlyph_Invalid", "CombatGlyph_Critical", "CombatGlyph_Weakness" };
+            var mesh = OwnedMesh(text);
+            Assert.AreEqual(expected.Length * 4, mesh.vertexCount);
+            var uv = mesh.uv;
+            for (int i = 0; i < expected.Length; i++)
+            {
+                var sprite = Array.Find(_sprites, s => s.name == expected[i]);
+                Assert.NotNull(sprite, expected[i]);
+                var rect = sprite.textureRect;
+                Assert.AreEqual(rect.xMin, uv[i * 4].x * sprite.texture.width, 0.001f);
+                Assert.AreEqual(rect.yMin, uv[i * 4].y * sprite.texture.height, 0.001f);
+                Assert.AreEqual(rect.xMax, uv[i * 4 + 2].x * sprite.texture.width, 0.001f);
+                Assert.AreEqual(rect.yMax, uv[i * 4 + 2].y * sprite.texture.height, 0.001f);
+            }
+        }
+
+        /// <summary>已匹配的前缀不能残留在共享排版中，也不能影响其他飘字。</summary>
+        [Test]
+        public void MissingGlyphFailsAtCreationWithoutKeepingPartialText()
+        {
+            using var text = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 32, _glyphStyle.ReadGlyph);
+            text.ShowText("MISS", Vector3.zero, _styles.Miss);
+            var error = Assert.Throws<InvalidOperationException>(() => text.ShowText("暴击说明", Vector3.zero, _styles.Normal));
+            StringAssert.Contains("暴击说明", error.Message);
+            StringAssert.Contains("索引 2", error.Message);
+            Assert.AreEqual(1, text.Count);
+            text.ShowText("闪避", Vector3.zero, _styles.Dodge);
+            text.Tick(0);
+            Assert.AreEqual(8, OwnedMesh(text).vertexCount);
+        }
+
+        /// <summary>仅加载数字时，缺失的正负号不能被忽略或另用字体绘制。</summary>
+        [TestCase(-8, "-8")]
+        [TestCase(8, "+8")]
+        public void MissingSignFailsBeforeAddingNumber(int value, string expected)
+        {
+            var digits = Object.Instantiate(_glyphStyle);
+            try
+            {
+                digits.Extras = Array.Empty<CombatGlyphStyle.Glyph>();
+                using var text = new FloatingCombatTextSystem(_camera, digits.CreateCache(), 960, 32, digits.ReadGlyph);
+                var error = Assert.Throws<InvalidOperationException>(() => text.ShowNumber(value, Vector3.zero, _styles.Healing, true));
+                StringAssert.Contains(expected, error.Message);
+                Assert.AreEqual(0, text.Count);
+                Assert.IsFalse(text.HasPendingBattleEndText);
+            }
+            finally
+            {
+                Object.DestroyImmediate(digits);
+            }
+        }
+
+        /// <summary>前一条过期时，暂时不可见的混排仍应保留整词、百分号和可调字距。</summary>
+        [Test]
+        public void MixedLayoutSurvivesExpiryOffscreenAndSpacingChanges()
+        {
+            using var text = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 32, _glyphStyle.ReadGlyph);
+            var style = _styles.Normal;
+            style.Scale = AnimationCurve.Constant(0, 1, 1);
+            style.Duration = 1;
+            _styles.Miss.Duration = 0.1f;
+            text.ShowText("MISS", Vector3.zero, _styles.Miss);
+            text.ShowText("暴击2%", Vector3.zero, style);
+            text.Tick(0);
+            var mesh = OwnedMesh(text);
+            var original = mesh.uv;
+            Assert.AreEqual(16, original.Length);
+
+            _camera.transform.position = Vector3.forward * 10;
+            text.Tick(0.2f);
+            Assert.AreEqual(0, mesh.vertexCount);
+            _camera.transform.position = Vector3.back * 10;
+            text.Tick(0);
+            Assert.AreEqual(12, mesh.vertexCount);
+            CollectionAssert.AreEqual(new ArraySegment<Vector2>(original, 4, 12), mesh.uv);
+            var before = mesh.vertices;
+            style.CharacterSpacing += 3;
+            text.Tick(0);
+            var after = mesh.vertices;
+            for (int i = 0; i < 3; i++)
+                Assert.AreEqual((i - 1) * 3, after[i * 4].x - before[i * 4].x, 0.001f);
+        }
+
+        /// <summary>直接在测试网格写入哨兵，区分复用通道和用相同内容重新提交。</summary>
+        [Test]
+        public void PausedBitmapOnlySubmitsChangedChannels()
+        {
+            using var text = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 32, _glyphStyle.ReadGlyph);
+            var style = _styles.Normal;
+            text.ShowText("+25%", Vector3.zero, style);
+            text.Tick(0);
+            var mesh = OwnedMesh(text);
+            var positions = mesh.vertices;
+            var colors = mesh.colors32;
+            var uv = mesh.uv;
+            positions[0] += Vector3.right * 100;
+            colors[0] = new Color32(1, 2, 3, 4);
+            uv[0] = new Vector2(-1, -1);
+            mesh.vertices = positions;
+            mesh.colors32 = colors;
+            mesh.uv = uv;
+
+            Render();
+            text.Tick(0);
+            CollectionAssert.AreEqual(positions, mesh.vertices);
+            CollectionAssert.AreEqual(colors, mesh.colors32);
+            CollectionAssert.AreEqual(uv, mesh.uv);
+
+            style.Tint = Color.red;
+            text.Tick(0);
+            Assert.AreEqual((Color32)Color.red, mesh.colors32[0]);
+            CollectionAssert.AreEqual(positions, mesh.vertices);
+            colors[0] = new Color32(5, 6, 7, 8);
+            mesh.colors32 = colors;
+            _camera.transform.position += Vector3.right * 10;
+            text.Tick(0);
+            Assert.AreEqual(positions[0].x - 110, mesh.vertices[0].x, 0.001f);
+            CollectionAssert.AreEqual(colors, mesh.colors32);
+            CollectionAssert.AreEqual(uv, mesh.uv);
+        }
+
+        /// <summary>相同顶点数也要识别替换；清空后重用缓存必须完整恢复所有通道。</summary>
+        [Test]
+        public void SameLengthReplacementAndClearRestoreBitmapChannels()
+        {
+            using var text = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 32, _glyphStyle.ReadGlyph);
+            text.ShowNumber(1, Vector3.zero, 0.1f);
+            text.Tick(0);
+            var mesh = OwnedMesh(text);
+            var first = mesh.uv;
+            text.ShowNumber(8, Vector3.zero, 1);
+            text.Tick(0.1f);
+            Assert.AreEqual(4, mesh.vertexCount);
+            var second = mesh.uv;
+            Assert.AreNotEqual(first[0], second[0]);
+            var vertices = mesh.vertices;
+            var colors = mesh.colors32;
+            text.Clear();
+            Assert.AreEqual(0, mesh.vertexCount);
+            text.ShowNumber(8, Vector3.zero, 1);
+            text.Tick(0);
+            CollectionAssert.AreEqual(second, mesh.uv);
+            CollectionAssert.AreEqual(vertices, mesh.vertices);
+            CollectionAssert.AreEqual(colors, mesh.colors32);
+        }
+
         [Test]
         public void RuntimeDigitsMatchLabelsAndExpireIndependently()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 24, _glyphStyle.ReadGlyph);
             var values = new[] { 0, 1, 150, 9999, 225143, int.MaxValue };
             for (int i = 0; i < values.Length; i++)
             {
@@ -150,7 +354,7 @@ namespace MechStorm.Presentation.Tests
             var world = _camera;
             var anchor = Create("Anchor");
             anchor.transform.position = Vector3.right * 50;
-            using var damageText = new FloatingCombatTextSystem(world, _digitGlyphs, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(world, _glyphCache, 960, 24, _glyphStyle.ReadGlyph);
             damageText.ShowNumber(150, anchor.transform.position, 1);
             Object.DestroyImmediate(anchor);
             damageText.Tick(0);
@@ -189,7 +393,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void RuntimeReusesOneRendererAcrossBursts()
         {
-            using (var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font))
+            using (var damageText = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 24, _glyphStyle.ReadGlyph))
             {
                 var renderer = OwnedMesh(damageText);
                 foreach (int count in new[] { 350, 1000, 350 })
@@ -215,7 +419,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void PopRiseAndFadeUseTheSameLifetime()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 24, _glyphStyle.ReadGlyph);
             var style = new FloatingCombatTextStyle();
             damageText.ShowNumber(150, Vector3.zero, style);
             var renderer = OwnedMesh(damageText);
@@ -262,7 +466,7 @@ namespace MechStorm.Presentation.Tests
                 settings.FindProperty("Emphasis.HorizontalSpread").floatValue = 0;
                 settings.FindProperty("Emphasis.Tint").colorValue = Color.red;
                 settings.ApplyModifiedPropertiesWithoutUndo();
-                using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, styles.FontSize, _font, styles);
+                using var damageText = new FloatingCombatTextSystem(_camera, _glyphCache, 960, styles.FontSize, _glyphStyle.ReadGlyph, styles);
                 damageText.ShowNumber(88, Vector3.left * 150, styles.Normal);
                 damageText.Tick(0);
                 var renderer = OwnedMesh(damageText);
@@ -302,7 +506,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void RepeatedAreaHitsSpreadWithoutChangingSharedRandomState()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 24, _glyphStyle.ReadGlyph);
             var style = new FloatingCombatTextStyle();
             var renderer = OwnedMesh(damageText);
             var state = UnityEngine.Random.state;
@@ -337,7 +541,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void SummaryRendersBothRowsPulsesAndFadesWithoutBlockingInput()
         {
-            using (var damageSummaryOverlay = new DamageSummaryOverlay(_camera, _digitGlyphs, _font, 960, _styles))
+            using (var damageSummaryOverlay = new DamageSummaryOverlay(_camera, _glyphCache, _font, 960, _styles))
             {
                 var mesh = OwnedMesh(damageSummaryOverlay);
                 Assert.AreEqual(1, _scene.rootCount);
@@ -408,7 +612,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void CompareDamageTextBatches()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _glyphCache, 960, 24, _glyphStyle.ReadGlyph);
             var mesh = OwnedMesh(damageText);
             foreach (int count in new[] { 1, 14, 70, 100, 126, 150, 350, 500, 1000 })
             {

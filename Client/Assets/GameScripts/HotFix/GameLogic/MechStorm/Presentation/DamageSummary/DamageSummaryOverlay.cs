@@ -1,4 +1,4 @@
-using MechStorm.Presentation.FloatingCombatText;
+using MechStorm.Presentation.CombatGlyph;
 using MechStorm.Presentation.Config;
 using System;
 using System.Globalization;
@@ -25,7 +25,9 @@ namespace MechStorm.Presentation.DamageSummary
         private readonly Vector3[] _vertices = new Vector3[20];
         private readonly Vector2[] _uv = new Vector2[20];
         private readonly Color32[] _colors = new Color32[20];
-        private readonly FloatingCombatTextRenderer _renderer;
+        private const float NumberWidth = 157;
+        private readonly CombatGlyphLayout _layout;
+        private readonly CombatGlyphRenderer _renderer;
         private float _pulseAge, _finishAge, _alpha;
         private bool _finished, _dirty;
         private string _hits, _damage;
@@ -33,12 +35,13 @@ namespace MechStorm.Presentation.DamageSummary
 
         public bool Visible => _alpha > 0;
 
-        public DamageSummaryOverlay(Camera camera, DigitGlyphCache digits, Font captions, float width, FloatingCombatTextStyles styles)
+        public DamageSummaryOverlay(Camera camera, CombatGlyphCache glyphCache, Font captions, float width, FloatingCombatTextStyles styles)
         {
             _camera = camera;
             _font = captions;
             _styles = styles;
-            _renderer = new FloatingCombatTextRenderer(camera, width, digits, "BattleCombo");
+            _layout = new CombatGlyphLayout(glyphCache);
+            _renderer = new CombatGlyphRenderer(camera, width, glyphCache, "BattleCombo");
             _captions = new Mesh { name = "BattleComboCaptions", hideFlags = HideFlags.HideAndDontSave };
             _captions.vertices = _vertices;
             var triangles = new int[30];
@@ -102,7 +105,7 @@ namespace MechStorm.Presentation.DamageSummary
         {
             _dirty = _finished = false;
             _alpha = 0;
-            _renderer.Submit(true);
+            _renderer.UpdateMesh();
         }
 
         /// <summary>同帧多段只在 Tick 中格式化最后一次快照。</summary>
@@ -125,7 +128,6 @@ namespace MechStorm.Presentation.DamageSummary
         /// <summary>同帧先提交全部记录再刷新一次，动画不逐条排队。</summary>
         public void Tick(float deltaTime)
         {
-            bool changed = _dirty;
             if (_dirty)
             {
                 _hits = _hitCount.ToString(CultureInfo.InvariantCulture);
@@ -145,10 +147,18 @@ namespace MechStorm.Presentation.DamageSummary
             if (Visible)
             {
                 float x = _renderer.Width / 2 - 92, y = -0.14f * _renderer.Height;
-                _renderer.AppendRight(_hits, new Vector2(x, y + 24), 50 * pulse, Fade(_styles.HitsTint));
-                _renderer.AppendRight(_damage, new Vector2(x, y - 23), 34 * pulse, Fade(_styles.TotalTint));
+                AppendRow(_hits, new Vector2(x, y + 24), 50 * pulse, Fade(_styles.HitsTint));
+                AppendRow(_damage, new Vector2(x, y - 23), 34 * pulse, Fade(_styles.TotalTint));
             }
-            _renderer.Submit(changed);
+            _renderer.UpdateMesh();
+        }
+
+        /// <summary>两行共用右端锚点，长数字只在汇总栏内等比压缩。</summary>
+        private void AppendRow(string digits, Vector2 right, float size, Color32 color)
+        {
+            var run = _layout.Number(digits);
+            size = Mathf.Min(size, NumberWidth / run.Measure(1, 0));
+            _layout.Append(_renderer, run, right, size, 0, color, GlyphAlignment.Right);
         }
 
         public void Dispose()
