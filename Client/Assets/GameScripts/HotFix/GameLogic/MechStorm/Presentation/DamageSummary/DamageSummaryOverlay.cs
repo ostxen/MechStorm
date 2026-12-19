@@ -33,7 +33,7 @@ namespace MechStorm.Presentation.DamageSummary
 
         public bool Visible => _alpha > 0;
 
-        public DamageSummaryOverlay(Camera camera, DigitAtlas digits, Font captions, float width, FloatingCombatTextStyles styles)
+        public DamageSummaryOverlay(Camera camera, DigitGlyphCache digits, Font captions, float width, FloatingCombatTextStyles styles)
         {
             _camera = camera;
             _font = captions;

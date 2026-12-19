@@ -9,7 +9,7 @@
 | FCT-01 | 盘点正式命中、预览重放、样式地址、程序集及既有反射引用 | 不改权威战斗结算和状态飘条，不把模拟数据当作真实结果 |
 | FCT-02 | 将局部飘字移到 `Presentation/FloatingCombatText`，攻击汇总移到 `Presentation/DamageSummary`，同步样式与轨迹类型 | 加载地址与正式资产名统一为 `FloatingCombatTextStyles`；保留原脚本和资产 GUID、数字图集与样式数据 |
 | FCT-03 | 用 `FloatingCombatTextSystem` 管理普通数字、带符号数字、文字的并发记录 | 共用位置快照、投影、轨迹、缩放、淡出及清理；同帧可出现多条，移动镜头不重置寿命 |
-| FCT-04 | 拆出 `DigitAtlas`，在 `FloatingCombatTextRenderer` 区分图集数字与字体字形 | 0～9 延用原批绘制，正负号和中英文不进入数字索引；不为单条飘字创建物体 |
+| FCT-04 | 拆出 `DigitGlyphCache`，在 `FloatingCombatTextRenderer` 区分图集数字与字体字形 | 0～9 延用原批绘制，正负号和中英文不进入数字索引；不为单条飘字创建物体 |
 | FCT-05 | 分离 `AttackDamageSummary` 与 `DamageSummaryOverlay`，在分发之前去重 | 同一次攻击跨目标只累计正伤害；0 可见，治疗、MISS、闪避不计连击；关闭显示不影响局部播放 |
 | FCT-06 | 正式战斗在原命中时点分发实际耐久差 | 只接真实伤害；局部使用战斗时间，汇总使用真实时间；普通行动不等待，终局等伤害和汇总，不等无关提示 |
 | FCT-07 | 将编辑器入口扩为 Floating Combat Text Preview，增加治疗、MISS、闪避和混合输入 | 模拟和运行时复用显示实现；暂停、定位、速度、重复投递和清空仍有效 |

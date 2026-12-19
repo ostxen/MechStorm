@@ -306,7 +306,7 @@ namespace MechStorm.Runtime
                 sprites[i] = handle.AssetObject as Sprite;
                 if (!sprites[i]) throw new InvalidOperationException($"无法加载 DamageNumber_{i}：{handle.LastError}");
             }
-            var digits = new DigitAtlas(sprites);
+            var digits = new DigitGlyphCache(sprites);
             const float width = 1920;
             _floatingCombatText = new FloatingCombatTextSystem(BattleCamera, digits, width, _floatingStyles.FontSize, _captionFont);
             _damageSummaryOverlay = new DamageSummaryOverlay(BattleCamera, digits, _captionFont, width, _floatingStyles);

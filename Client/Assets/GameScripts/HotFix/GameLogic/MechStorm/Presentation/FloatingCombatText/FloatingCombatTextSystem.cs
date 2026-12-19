@@ -36,7 +36,7 @@ namespace MechStorm.Presentation.FloatingCombatText
         private readonly float _fontSize;
 
         /// <summary>正式战斗使用单条样式，预览可叠加可编辑轨迹。</summary>
-        public FloatingCombatTextSystem(Camera camera, DigitAtlas digits, float width, float fontSize, Font font, FloatingCombatTextStyles styles = null)
+        public FloatingCombatTextSystem(Camera camera, DigitGlyphCache digits, float width, float fontSize, Font font, FloatingCombatTextStyles styles = null)
         {
             if (fontSize <= 0) throw new ArgumentOutOfRangeException(nameof(fontSize));
             _camera = camera;

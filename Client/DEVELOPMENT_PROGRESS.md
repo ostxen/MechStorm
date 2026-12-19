@@ -1,5 +1,11 @@
 # MechStorm 开发进度
 
+### 数字字形缓存绘制注释（2026-12-19）
+- 在 `DigitGlyphCache` 中说明单位字号、等宽步进、裁边定位和顶点与 UV 的对应关系，以数字 1 的下标 4～7 为例。静态比对确认非注释代码未变，未编译或运行测试。
+
+### 数字字形缓存命名与注释（2026-12-19）
+- 将 `DigitAtlas` 改为 `DigitGlyphCache`，同步战斗、预览和测试引用。补充等宽步进、裁边偏移、顶点与 UV 顺序及纹理生命周期说明。脚本 GUID 不变，沿用原有 Sprite 加载与图集打包方式。已静态比对改名前后代码，未调用项目编译或测试。
+
 ### 状态飘条资源与战斗飘字反射名同步（2026-12-19）
 - 样式脚本与资源统一为 `BattleUnitStatusPopupStyle`，独立预制体与头顶窗口隐藏模板统一为 `BattleUnitStatusPopup`。同步预览菜单、加载路径、`BattleUnitStatusPopupTests` 和命名示例，保留 GUID、样式参数及布局。
 - `BattlePresentationTimingTests` 四处反射读取改为 `Content`，不改断言值和时序。已静态核对文件、引用和差异，未主动调用项目编译、预览或测试。

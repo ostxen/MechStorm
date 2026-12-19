@@ -10,7 +10,7 @@ namespace MechStorm.Presentation.FloatingCombatText
     internal sealed class FloatingCombatTextRenderer : IDisposable
     {
         private readonly Camera _camera;
-        private readonly DigitAtlas _digits;
+        private readonly DigitGlyphCache _digits;
         private readonly Mesh _mesh;
         private readonly Material _material;
         private readonly List<Vector3> _positions = new();
@@ -124,7 +124,7 @@ namespace MechStorm.Presentation.FloatingCombatText
         internal float Height => Width * _camera.pixelHeight / _camera.pixelWidth;
 
         /// <summary>以视口中心为原点，正式战斗沿用宽度适配，预览以原像素绘制。</summary>
-        internal FloatingCombatTextRenderer(Camera camera, float width, DigitAtlas digits, string name, Font font = null)
+        internal FloatingCombatTextRenderer(Camera camera, float width, DigitGlyphCache digits, string name, Font font = null)
         {
             _camera = camera;
             Width = width;

@@ -22,7 +22,7 @@ namespace MechStorm.Presentation.Tests
         private RenderTexture _target;
         /// <summary>使用工程已有的静态字形，不写入图集。</summary>
         private readonly Sprite[] _sprites = new Sprite[10];
-        private DigitAtlas _atlas;
+        private DigitGlyphCache _digitGlyphs;
         private Font _font;
         private FloatingCombatTextStyles _styles;
 
@@ -42,7 +42,7 @@ namespace MechStorm.Presentation.Tests
             _scene = EditorSceneManager.NewPreviewScene();
             for (int i = 0; i < _sprites.Length; i++)
                 _sprites[i] = AssetDatabase.LoadAssetAtPath<Sprite>($"Assets/AssetRaw/UIRaw/Atlas/SingleAtlas/DamageNumber/DamageNumber_{i}.png");
-            _atlas = new DigitAtlas(_sprites);
+            _digitGlyphs = new DigitGlyphCache(_sprites);
             _font = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetRaw/Fonts/SourceHanSansSC-Regular.otf");
             _styles = ScriptableObject.CreateInstance<FloatingCombatTextStyles>();
             _camera = Create("Damage camera").AddComponent<Camera>();
@@ -117,7 +117,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void RuntimeDigitsMatchLabelsAndExpireIndependently()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _atlas, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
             var values = new[] { 0, 1, 150, 9999, 225143, int.MaxValue };
             for (int i = 0; i < values.Length; i++)
             {
@@ -150,7 +150,7 @@ namespace MechStorm.Presentation.Tests
             var world = _camera;
             var anchor = Create("Anchor");
             anchor.transform.position = Vector3.right * 50;
-            using var damageText = new FloatingCombatTextSystem(world, _atlas, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(world, _digitGlyphs, 960, 24, _font);
             damageText.ShowNumber(150, anchor.transform.position, 1);
             Object.DestroyImmediate(anchor);
             damageText.Tick(0);
@@ -189,7 +189,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void RuntimeReusesOneRendererAcrossBursts()
         {
-            using (var damageText = new FloatingCombatTextSystem(_camera, _atlas, 960, 24, _font))
+            using (var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font))
             {
                 var renderer = OwnedMesh(damageText);
                 foreach (int count in new[] { 350, 1000, 350 })
@@ -215,7 +215,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void PopRiseAndFadeUseTheSameLifetime()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _atlas, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
             var style = new FloatingCombatTextStyle();
             damageText.ShowNumber(150, Vector3.zero, style);
             var renderer = OwnedMesh(damageText);
@@ -262,7 +262,7 @@ namespace MechStorm.Presentation.Tests
                 settings.FindProperty("Emphasis.HorizontalSpread").floatValue = 0;
                 settings.FindProperty("Emphasis.Tint").colorValue = Color.red;
                 settings.ApplyModifiedPropertiesWithoutUndo();
-                using var damageText = new FloatingCombatTextSystem(_camera, _atlas, 960, styles.FontSize, _font, styles);
+                using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, styles.FontSize, _font, styles);
                 damageText.ShowNumber(88, Vector3.left * 150, styles.Normal);
                 damageText.Tick(0);
                 var renderer = OwnedMesh(damageText);
@@ -302,7 +302,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void RepeatedAreaHitsSpreadWithoutChangingSharedRandomState()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _atlas, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
             var style = new FloatingCombatTextStyle();
             var renderer = OwnedMesh(damageText);
             var state = UnityEngine.Random.state;
@@ -337,7 +337,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void SummaryRendersBothRowsPulsesAndFadesWithoutBlockingInput()
         {
-            using (var damageSummaryOverlay = new DamageSummaryOverlay(_camera, _atlas, _font, 960, _styles))
+            using (var damageSummaryOverlay = new DamageSummaryOverlay(_camera, _digitGlyphs, _font, 960, _styles))
             {
                 var mesh = OwnedMesh(damageSummaryOverlay);
                 Assert.AreEqual(1, _scene.rootCount);
@@ -408,7 +408,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void CompareDamageTextBatches()
         {
-            using var damageText = new FloatingCombatTextSystem(_camera, _atlas, 960, 24, _font);
+            using var damageText = new FloatingCombatTextSystem(_camera, _digitGlyphs, 960, 24, _font);
             var mesh = OwnedMesh(damageText);
             foreach (int count in new[] { 1, 14, 70, 100, 126, 150, 350, 500, 1000 })
             {

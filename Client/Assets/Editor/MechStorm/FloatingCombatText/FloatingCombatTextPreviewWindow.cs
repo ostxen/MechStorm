@@ -548,15 +548,15 @@ namespace MechStorm.DamageText.Editor
             {
                 _error = LoadDigits(out var digits);
                 if (_error != null) return;
-                var atlas = new DigitAtlas(digits);
+                var glyphs = new DigitGlyphCache(digits);
                 var captions = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetRaw/Fonts/SourceHanSansSC-Regular.otf");
                 if (!captions)
                 {
                     _error = "战斗飘字缺少思源黑体。";
                     return;
                 }
-                _floatingCombatText = new FloatingCombatTextSystem(_camera, atlas, Preview.width, _styles.FontSize, captions, _styles);
-                _damageSummaryOverlay = new DamageSummaryOverlay(_camera, atlas, captions, Preview.width, _styles);
+                _floatingCombatText = new FloatingCombatTextSystem(_camera, glyphs, Preview.width, _styles.FontSize, captions, _styles);
+                _damageSummaryOverlay = new DamageSummaryOverlay(_camera, glyphs, captions, Preview.width, _styles);
                 Playback = new FloatingCombatTextPlayback(_floatingCombatText, _styles, _damageSummaryOverlay);
             }
             var records = new List<Record>(targets * hits);
