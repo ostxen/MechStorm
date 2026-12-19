@@ -14,7 +14,7 @@ namespace MechStorm.EditorUI
         /// <summary>预览复用战斗中的两个模板。</summary>
         private const string Folder = "Assets/AssetRaw/UI/UIWdiget/Battle/";
         /// <summary>方案载入不改变正式写入目标。</summary>
-        private const string StylePath = "Assets/AssetRaw/Configs/BattleUnitStatusChangeStyle.asset";
+        private const string StylePath = "Assets/AssetRaw/Configs/" + nameof(BattleUnitStatusPopupStyle) + ".asset";
         /// <summary>单条只使用一种表现。</summary>
         private enum Kind { 普通状态, 固定数值, 数值变化, PP, AP }
         /// <summary>演示序列不随样式保存。</summary>
@@ -84,7 +84,7 @@ namespace MechStorm.EditorUI
         private string _message;
 
         /// <summary>从战斗浮动反馈菜单进入。</summary>
-        [MenuItem("MechStorm/Battle/Floating Feedback/Battle Unit Status Change Preview")]
+        [MenuItem("MechStorm/Battle/Floating Feedback/Battle Unit Status Popup Preview")]
         public static void Open()
         {
             var window = GetWindow<BattleUnitStatusPopupPreviewWindow>("状态飘条预览");
@@ -670,7 +670,7 @@ namespace MechStorm.EditorUI
             var bar = owner.CreateWidgetByPrefab<BattleUnitNameplate>(AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "BattleUnitNameplate.prefab"), canvas.transform);
             _bar = bar.rectTransform;
             _bar.anchoredPosition = new Vector2(0, -120);
-            var template = Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "BattleUnitStatusChangePopup.prefab"), canvas.transform, false);
+            var template = Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Folder + nameof(BattleUnitStatusPopup) + ".prefab"), canvas.transform, false);
             template.SetActive(false);
             _statusPopupManager = new BattleUnitStatusPopupManager(owner, template, _working);
             SetPreset(_preset);

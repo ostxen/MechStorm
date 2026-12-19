@@ -1,5 +1,9 @@
 # MechStorm 开发进度
 
+### 状态飘条资源与战斗飘字反射名同步（2026-12-19）
+- 样式脚本与资源统一为 `BattleUnitStatusPopupStyle`，独立预制体与头顶窗口隐藏模板统一为 `BattleUnitStatusPopup`。同步预览菜单、加载路径、`BattleUnitStatusPopupTests` 和命名示例，保留 GUID、样式参数及布局。
+- `BattlePresentationTimingTests` 四处反射读取改为 `Content`，不改断言值和时序。已静态核对文件、引用和差异，未主动调用项目编译、预览或测试。
+
 ### 数字图集命名与反馈记录去重（2026-12-19）
 - `DigitAtlas` 保留原数字图集脚本 GUID。正式战斗与预览分别持有 `HashSet<int> _consumedFeedbackIds`，使用 `Add` 去重，按原时机在攻击开始、重播或定位重建时清空。同步引用及反射字段，删除冗余包装。仅静态核对，未调用编译或测试。
 

@@ -212,7 +212,7 @@ namespace MechStorm.Config.Tests
             play.Invoke(runtime, new object[] { zero });
             Assert.Zero(damageText.Count);
             yield return Until(() => damageText.Count == 1, "零伤命中");
-            Assert.AreEqual("0", Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
+            Assert.AreEqual("0", Field<string>(Field<IList>(damageText, "_entries")[0], "Content"));
             Assert.IsNull(Field<AnimationStateHandle>(animations[target], "_fullBodyAction"));
             Assert.IsFalse(damageSummaryOverlay.Visible);
             Assert.Zero(attackDamage.Count);
@@ -225,13 +225,13 @@ namespace MechStorm.Config.Tests
             Assert.IsNull(Field<object>(runtime, "_pendingHit"));
             Assert.AreEqual(120, attackDamage.Total);
             Assert.AreEqual(1, damageText.Count);
-            Assert.AreEqual("120", Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
+            Assert.AreEqual("120", Field<string>(Field<IList>(damageText, "_entries")[0], "Content"));
             CheckProjections(runtime, damageText, target);
             yield return Until(() => !runtime.IsPresentingAction && damageText.Count == 0, "即时反馈结束");
             play.Invoke(runtime, new object[] { BattleActionResult.AttackSucceeded(102, actor, target, 80, 0) });
             Assert.AreEqual(80, attackDamage.Total);
             Assert.AreEqual(1, attackDamage.Count);
-            Assert.AreEqual("80", Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
+            Assert.AreEqual("80", Field<string>(Field<IList>(damageText, "_entries")[0], "Content"));
             Assert.AreEqual("Common.Death", Field<AnimationStateHandle>(animations[target], "_fullBodyAction").Id.Value);
             Assert.AreEqual(durability, target.MechRuntime.CurrentDurability);
             Assert.AreEqual(logs, runtime.Session.ActionLogs.Count);
@@ -495,7 +495,7 @@ namespace MechStorm.Config.Tests
                             Assert.AreEqual(expected, attackDamage.Total);
                             Assert.IsTrue(damageSummaryOverlay.Visible && summary.vertexCount == (1 + expected.ToString().Length) * 4);
                             Assert.AreEqual(1, damageText.Count);
-                            Assert.AreEqual(expected.ToString(), Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
+                            Assert.AreEqual(expected.ToString(), Field<string>(Field<IList>(damageText, "_entries")[0], "Content"));
                             Assert.AreEqual(expected.ToString().Length * 4, numbers.vertexCount);
                             if (interrupt == Interrupt.AfterHit || interrupt == Interrupt.Retreat)
                             {

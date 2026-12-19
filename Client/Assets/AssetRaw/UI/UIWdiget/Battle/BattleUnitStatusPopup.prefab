@@ -787,7 +787,7 @@ GameObject:
   - component: {fileID: 5091412108803978559}
   - component: {fileID: 5097139887380533658}
   m_Layer: 5
-  m_Name: BattleUnitStatusChangePopup
+  m_Name: BattleUnitStatusPopup
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

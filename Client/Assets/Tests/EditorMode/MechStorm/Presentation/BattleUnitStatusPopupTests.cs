@@ -9,7 +9,7 @@ using TMPro;
 namespace MechStorm.Presentation.Tests
 {
     /// <summary>在真实预制体上逐帧推进，检查遮罩、容量及复用。</summary>
-    public sealed class BattleUnitStatusChangeTests
+    public sealed class BattleUnitStatusPopupTests
     {
         /// <summary>真实窗口实例。</summary>
         private GameObject _root;
@@ -52,7 +52,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void ConfiguredStyleCanPlayAndFinish()
         {
-            var asset = AssetDatabase.LoadAssetAtPath<BattleUnitStatusPopupStyle>("Assets/AssetRaw/Configs/BattleUnitStatusChangeStyle.asset");
+            var asset = AssetDatabase.LoadAssetAtPath<BattleUnitStatusPopupStyle>("Assets/AssetRaw/Configs/" + nameof(BattleUnitStatusPopupStyle) + ".asset");
             Assert.IsNotEmpty(asset.Bands);
             Assert.Positive(asset.MaxVisible);
             Assert.Positive(asset.Duration);

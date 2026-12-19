@@ -47,7 +47,7 @@
 | `Button` | 主要用于触发一个操作，而不是展示可选数据 | `BattleActionButton`、`CancelCommandButton` |
 | `Slot` | 表示可替换内容的位置，空着时位置仍在 | `SkillSlot`、`WeaponSlot` |
 | `Nameplate` | 跟随单位的常驻头顶铭牌 | `BattleUnitNameplate` |
-| `Popup` | 从指定位置短暂弹出、自动消失的非阻塞反馈，例如跟随单位头顶的状态变化飘条 | `BattleUnitStatusChangePopup` |
+| `Popup` | 从指定位置短暂弹出、自动消失的非阻塞反馈，例如跟随单位头顶的状态变化飘条 | `BattleUnitStatusPopup` |
 | `Banner` | 突出展示的事件播报、公告或宣传横幅，例如回合开始、胜利或活动宣传。不因提示外形狭长就使用此名 | `BattleRoundBanner`、`HomeEventBanner` |
 | `Icon` / `Badge` / `Portrait` | 主体是图标、附加标识或头像 | `FactionIcon`、`ActionCompleteBadge`、`PilotPortrait` |
 | `Item` | 主要展示同类集合中的一条数据，可附带选择、点击等操作 | `WeaponItem`、`BattleActionSequenceItem`、`BattleUnitStatisticsItem` |

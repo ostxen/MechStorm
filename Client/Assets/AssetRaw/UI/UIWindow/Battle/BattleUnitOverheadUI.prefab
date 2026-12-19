@@ -222,7 +222,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6624621472385884468, guid: 1a262559a36b4ac4fad0d31555b37d36, type: 3}
       propertyPath: m_Name
-      value: BattleUnitStatusChangePopup
+      value: BattleUnitStatusPopup
       objectReference: {fileID: 0}
     - target: {fileID: 6624621472385884468, guid: 1a262559a36b4ac4fad0d31555b37d36, type: 3}
       propertyPath: m_IsActive
