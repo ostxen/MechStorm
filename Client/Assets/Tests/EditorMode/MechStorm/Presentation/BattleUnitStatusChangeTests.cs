@@ -1,4 +1,5 @@
 using GameLogic;
+using MechStorm.Presentation.Config;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -17,9 +18,9 @@ namespace MechStorm.Presentation.Tests
         /// <summary>含一个隐藏模板的实例层。</summary>
         private Transform _layer;
         /// <summary>与实际表现共用的队列。</summary>
-        private BattleUnitStatusChangeFeed _statusFeed;
+        private BattleUnitStatusPopupManager _statusPopupManager;
         /// <summary>独立副本，测试不同占比时不污染正式配置。</summary>
-        private BattleUnitStatusChangeStyle _style;
+        private BattleUnitStatusPopupStyle _style;
 
         /// <summary>固定行为基线，避免正式调参改变断言。</summary>
         [SetUp]
@@ -28,8 +29,8 @@ namespace MechStorm.Presentation.Tests
             _root = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/AssetRaw/UI/UIWindow/Battle/BattleUnitOverheadUI.prefab"));
             _bar = (RectTransform)_root.transform.Find("StatusBarLayer");
             _layer = _root.transform.Find("PopupLayer");
-            _style = ScriptableObject.CreateInstance<BattleUnitStatusChangeStyle>();
-            _statusFeed = new BattleUnitStatusChangeFeed(new UIBase(), _layer.GetChild(0).gameObject, _style);
+            _style = ScriptableObject.CreateInstance<BattleUnitStatusPopupStyle>();
+            _statusPopupManager = new BattleUnitStatusPopupManager(new UIBase(), _layer.GetChild(0).gameObject, _style);
         }
 
         /// <summary>回收临时窗口与样式。</summary>
@@ -43,22 +44,22 @@ namespace MechStorm.Presentation.Tests
         /// <summary>与战斗相同的采样和投影顺序。</summary>
         private void Advance(float seconds)
         {
-            _statusFeed.Tick(seconds);
-            _statusFeed.Project();
+            _statusPopupManager.Tick(seconds);
+            _statusPopupManager.Project();
         }
 
         /// <summary>正式配置允许自由调色和改时长，只核对可播放性。</summary>
         [Test]
         public void ConfiguredStyleCanPlayAndFinish()
         {
-            var asset = AssetDatabase.LoadAssetAtPath<BattleUnitStatusChangeStyle>("Assets/AssetRaw/Configs/BattleUnitStatusChangeStyle.asset");
+            var asset = AssetDatabase.LoadAssetAtPath<BattleUnitStatusPopupStyle>("Assets/AssetRaw/Configs/BattleUnitStatusChangeStyle.asset");
             Assert.IsNotEmpty(asset.Bands);
             Assert.Positive(asset.MaxVisible);
             Assert.Positive(asset.Duration);
-            var queue = new BattleUnitStatusChangeFeed(new UIBase(), _layer.GetChild(0).gameObject, asset);
-            queue.EnqueueValue(_bar, "再行动", 1, 0);
-            queue.Tick(asset.Duration);
-            Assert.IsTrue(queue.IsIdle);
+            var manager = new BattleUnitStatusPopupManager(new UIBase(), _layer.GetChild(0).gameObject, asset);
+            manager.EnqueueValue(_bar, "再行动", 1, 0);
+            manager.Tick(asset.Duration);
+            Assert.IsTrue(manager.IsIdle);
         }
 
         /// <summary>清空色段或将过渡设得过长时，Inspector 与预览遵守相同时间边界。</summary>
@@ -84,7 +85,7 @@ namespace MechStorm.Presentation.Tests
             _style.BackgroundLength = .5f;
             _style.Bands[1].Start = .5f;
             _style.Bands[1].Length = .5f;
-            _statusFeed.Enqueue(_bar, "测试");
+            _statusPopupManager.Enqueue(_bar, "测试");
             var row = (RectTransform)_layer.GetChild(1);
             var clip = (RectTransform)row.Find("MotionRoot/BackgroundClip");
             var image = (RectTransform)clip.Find("Background");
@@ -108,7 +109,7 @@ namespace MechStorm.Presentation.Tests
             _style.TextProgress = .5f;
             _style.TextDelay = .04f;
             _style.TextLength = .04f;
-            _statusFeed.Enqueue(_bar, "测试");
+            _statusPopupManager.Enqueue(_bar, "测试");
             var row = _layer.GetChild(1);
             var text = row.Find("MotionRoot/ContentMask").GetComponent<CanvasGroup>();
             var covered = row.Find("MotionRoot/CoveredContent").GetComponent<CanvasGroup>();
@@ -129,7 +130,7 @@ namespace MechStorm.Presentation.Tests
         {
             _style.CoveredOpacity = opacity;
             _bar.localScale = Vector3.one * .85f;
-            _statusFeed.EnqueueValue(_bar, "再行动", 1, 0);
+            _statusPopupManager.EnqueueValue(_bar, "再行动", 1, 0);
             var row = (RectTransform)_layer.GetChild(1);
             var covered = (RectTransform)row.Find("MotionRoot/CoveredContent");
             var label = covered.Find("StatusName").GetComponent<TextMeshProUGUI>();
@@ -169,7 +170,7 @@ namespace MechStorm.Presentation.Tests
             _style.FullHold = 0;
             _style.CoveredOpacity = 0;
             _style.Sweep = AnimationCurve.Linear(.5f, 0, 1, 1);
-            _statusFeed.EnqueueValue(_bar, "再行动", 1, 0);
+            _statusPopupManager.EnqueueValue(_bar, "再行动", 1, 0);
             var row = (RectTransform)_layer.GetChild(1);
             var background = row.Find("MotionRoot/BackgroundClip/Background").GetComponent<Image>();
             var content = row.Find("MotionRoot/ContentMask").GetComponent<CanvasGroup>();
@@ -198,17 +199,17 @@ namespace MechStorm.Presentation.Tests
             {
                 _style.BackgroundSprite = sprite;
                 _style.BackOpacity = AnimationCurve.Linear(0, .25f, 1, 1);
-                _statusFeed.Enqueue(_bar, "防御提升");
+                _statusPopupManager.Enqueue(_bar, "防御提升");
                 var background = _layer.GetChild(1).Find("MotionRoot/BackgroundClip/Background").GetComponent<Image>();
                 Assert.AreSame(sprite, background.sprite);
                 Assert.AreEqual(Image.Type.Sliced, background.type);
                 Assert.AreEqual(_style.Background.a * .25f, background.color.a, .001f);
                 Advance(.4f);
                 Assert.AreEqual(_style.Background, background.color);
-                _statusFeed.Clear();
+                _statusPopupManager.Clear();
                 Assert.IsNull(background.sprite);
                 _style.BackgroundSprite = null;
-                _statusFeed.EnqueueResource(_bar, "恢复", PopupResource.AP, 1);
+                _statusPopupManager.EnqueueResource(_bar, "恢复", PopupResource.AP, 1);
                 Assert.IsNull(background.sprite);
                 Assert.AreEqual(Image.Type.Simple, background.type);
             }
@@ -222,7 +223,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void GoldSweepRevealsFixedSizeTextAndFades()
         {
-            _statusFeed.Enqueue(_bar, "攻击提升");
+            _statusPopupManager.Enqueue(_bar, "攻击提升");
             Advance(.08f);
             var view = _layer.GetChild(1);
             var gold = (RectTransform)view.Find("MotionRoot/Reveal");
@@ -258,7 +259,7 @@ namespace MechStorm.Presentation.Tests
             _style.Bands[0].Weight = ratio;
             _style.Bands[1].Weight = 1 - ratio;
             _style.GoldAdvance = AnimationCurve.Linear(0, 0, 1, 1);
-            _statusFeed.Enqueue(_bar, "再行动");
+            _statusPopupManager.Enqueue(_bar, "再行动");
             var reveal = (RectTransform)_layer.GetChild(1).Find("MotionRoot/Reveal");
             var gold = (RectTransform)reveal.GetChild(0);
             var light = (RectTransform)reveal.GetChild(1);
@@ -279,7 +280,7 @@ namespace MechStorm.Presentation.Tests
         public void DelayedThirdBandStartsAtSecondBoundaryAndRecycles()
         {
             _style.Bands.Add(new PopupBand { Start = .5f, Length = .5f, Weight = 100, Tint = Color.cyan });
-            _statusFeed.Enqueue(_bar, "测试");
+            _statusPopupManager.Enqueue(_bar, "测试");
             Advance(.08f);
             var reveal = (RectTransform)_layer.GetChild(1).Find("MotionRoot/Reveal");
             Assert.AreEqual(.25f, reveal.anchorMax.x, .001f);
@@ -290,9 +291,9 @@ namespace MechStorm.Presentation.Tests
             Assert.AreEqual(Color.cyan, third.GetComponent<Image>().color);
             Advance(.04f);
             Assert.AreEqual(.5f, third.anchorMin.x, .001f);
-            _statusFeed.Clear();
+            _statusPopupManager.Clear();
             _style.Bands.RemoveRange(1, 2);
-            _statusFeed.Enqueue(_bar, "单色");
+            _statusPopupManager.Enqueue(_bar, "单色");
             Advance(.16f);
             Assert.AreEqual(1, ((RectTransform)reveal.GetChild(0)).anchorMax.x);
             Assert.IsFalse(third.GetComponent<Image>().enabled);
@@ -302,8 +303,8 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void ResourceChangesAreSeparateSingleRows()
         {
-            _statusFeed.EnqueueResource(_bar, "恢复", PopupResource.PP, -1);
-            _statusFeed.EnqueueResource(_bar, "恢复", PopupResource.AP, 3);
+            _statusPopupManager.EnqueueResource(_bar, "恢复", PopupResource.PP, -1);
+            _statusPopupManager.EnqueueResource(_bar, "恢复", PopupResource.AP, 3);
             Advance(.08f);
             var pp = _layer.GetChild(1);
             Assert.IsTrue(pp.Find("MotionRoot/Reveal").gameObject.activeSelf);
@@ -327,7 +328,7 @@ namespace MechStorm.Presentation.Tests
         {
             _style.FontSize = 20;
             _style.ValueFontSize = 28;
-            _statusFeed.EnqueueValue(_bar, "天赋叠层", 9, 10);
+            _statusPopupManager.EnqueueValue(_bar, "天赋叠层", 9, 10);
             Advance(.65f);
             var row = _layer.GetChild(1).Find("MotionRoot");
             foreach (string layer in new[] { "ContentMask", "CoveredContent" })
@@ -345,9 +346,9 @@ namespace MechStorm.Presentation.Tests
             Assert.AreEqual(.5f, next.alpha, .001f);
             Advance(.15f);
             Assert.AreEqual(1, next.alpha);
-            _statusFeed.Clear();
+            _statusPopupManager.Clear();
             _style.ValueFontSize = 0;
-            _statusFeed.EnqueueValue(_bar, "护盾", 3);
+            _statusPopupManager.EnqueueValue(_bar, "护盾", 3);
             var fixedValue = row.Find("ContentMask/ValueGroup/Before").GetComponent<TextMeshProUGUI>();
             Assert.AreEqual("3", fixedValue.text);
             Assert.AreEqual(20, fixedValue.fontSizeMax);
@@ -358,7 +359,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void CounterChangesOnlyDuringHoldWithoutMovingTitle()
         {
-            _statusFeed.EnqueueValue(_bar, "再行动", 10, 9);
+            _statusPopupManager.EnqueueValue(_bar, "再行动", 10, 9);
             Advance(.55f);
             var row = (RectTransform)_layer.GetChild(1);
             var values = row.Find("MotionRoot/ContentMask/ValueGroup");
@@ -376,14 +377,14 @@ namespace MechStorm.Presentation.Tests
             Assert.Zero(old.alpha);
             Assert.AreEqual(1, next.alpha);
             Assert.AreEqual(width, row.rect.width);
-            _statusFeed.Clear();
-            _statusFeed.EnqueueValue(_bar, "固定", 0);
+            _statusPopupManager.Clear();
+            _statusPopupManager.EnqueueValue(_bar, "固定", 0);
             Advance(.9f);
             Assert.AreEqual("0", old.text);
             Assert.AreEqual(1, old.alpha);
             Assert.IsFalse(next.enabled);
-            _statusFeed.Clear();
-            _statusFeed.Enqueue(_bar, "普通");
+            _statusPopupManager.Clear();
+            _statusPopupManager.Enqueue(_bar, "普通");
             Advance(.4f);
             Assert.IsFalse(values.gameObject.activeSelf);
         }
@@ -393,7 +394,7 @@ namespace MechStorm.Presentation.Tests
         public void SequenceSeekRespectsCapacityAndScaledDuration()
         {
             Assert.AreEqual(1.42f, _style.Duration, .001f);
-            Assert.AreEqual(3.14f, BattleUnitStatusChangeFeed.CalculateBatchDuration(_style, 5), .001f);
+            Assert.AreEqual(3.14f, BattleUnitStatusPopupManager.CalculateBatchDuration(_style, 5), .001f);
             _style.ScaleDuration(2.84f);
             Assert.AreEqual(.1f, _style.FullHold, .001f);
             Assert.AreEqual(.1f, _style.TextLength, .001f);
@@ -401,27 +402,27 @@ namespace MechStorm.Presentation.Tests
             Assert.AreEqual(.4f, _style.ValueDelay * _style.Hold, .001f);
             Assert.AreEqual(.30f, _style.Interval);
             _style.MaxVisible = 2;
-            foreach (string text in new[] { "甲", "乙", "丙", "丁", "戊" }) _statusFeed.Enqueue(_bar, text);
+            foreach (string text in new[] { "甲", "乙", "丙", "丁", "戊" }) _statusPopupManager.Enqueue(_bar, text);
             Advance(3.25f);
             Assert.AreEqual(3, _layer.childCount);
             Assert.AreEqual("丁", _layer.GetChild(2).Find("MotionRoot/ContentMask/StatusName").GetComponent<TextMeshProUGUI>().text);
             Assert.IsFalse(_layer.GetChild(2).Find("MotionRoot/Reveal").gameObject.activeSelf);
-            Assert.AreEqual(8.52f, BattleUnitStatusChangeFeed.CalculateBatchDuration(_style, 5), .001f);
+            Assert.AreEqual(8.52f, BattleUnitStatusPopupManager.CalculateBatchDuration(_style, 5), .001f);
             Advance(5.28f);
-            Assert.IsTrue(_statusFeed.IsIdle);
+            Assert.IsTrue(_statusPopupManager.IsIdle);
         }
 
         /// <summary>跨串复用恢复首条扫光。</summary>
         [Test]
         public void NewChainReusesCounterViewAsResourceWithFreshSweep()
         {
-            _statusFeed.EnqueueValue(_bar, "再行动", 1, 0);
+            _statusPopupManager.EnqueueValue(_bar, "再行动", 1, 0);
             Advance(.7f);
             var view = _layer.GetChild(1);
             Assert.AreEqual("0", view.Find("MotionRoot/ContentMask/ValueGroup/After").GetComponent<TextMeshProUGUI>().text);
             Advance(.75f);
-            Assert.IsTrue(_statusFeed.IsIdle);
-            _statusFeed.EnqueueResource(_bar, "恢复", PopupResource.AP, 1);
+            Assert.IsTrue(_statusPopupManager.IsIdle);
+            _statusPopupManager.EnqueueResource(_bar, "恢复", PopupResource.AP, 1);
             Advance(.08f);
             Assert.AreSame(view, _layer.GetChild(1));
             Assert.IsTrue(view.Find("MotionRoot/Reveal").gameObject.activeSelf);
@@ -432,16 +433,16 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void ParallelUnitsOpenSeparatelyAndQueueRestartsAfterIdle()
         {
-            _statusFeed.Enqueue(_bar, "攻击");
-            _statusFeed.Enqueue(_bar, "防御");
+            _statusPopupManager.Enqueue(_bar, "攻击");
+            _statusPopupManager.Enqueue(_bar, "防御");
             Advance(.3f);
-            _statusFeed.Enqueue((RectTransform)_root.transform, "护盾");
+            _statusPopupManager.Enqueue((RectTransform)_root.transform, "护盾");
             Advance(.08f);
             Assert.IsFalse(_layer.GetChild(2).Find("MotionRoot/Reveal").gameObject.activeSelf);
             Assert.IsTrue(_layer.GetChild(3).Find("MotionRoot/Reveal").gameObject.activeSelf);
             Advance(1.4f);
-            Assert.IsTrue(_statusFeed.IsIdle);
-            _statusFeed.Enqueue(_bar, "恢复");
+            Assert.IsTrue(_statusPopupManager.IsIdle);
+            _statusPopupManager.Enqueue(_bar, "恢复");
             Advance(.08f);
             Assert.IsTrue(_layer.GetChild(3).Find("MotionRoot/Reveal").gameObject.activeSelf);
         }
@@ -450,11 +451,11 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void SingleResourceResetsWhenReusedAsBadge()
         {
-            _statusFeed.EnqueueResource(_bar, "测试", PopupResource.PP, 0);
-            _statusFeed.EnqueueResource(_bar, "测试", PopupResource.AP, 0);
-            Assert.IsTrue(_statusFeed.IsIdle);
-            _statusFeed.EnqueueResource(_bar, "测试", PopupResource.PP, 0);
-            _statusFeed.EnqueueResource(_bar, "测试", PopupResource.AP, -2);
+            _statusPopupManager.EnqueueResource(_bar, "测试", PopupResource.PP, 0);
+            _statusPopupManager.EnqueueResource(_bar, "测试", PopupResource.AP, 0);
+            Assert.IsTrue(_statusPopupManager.IsIdle);
+            _statusPopupManager.EnqueueResource(_bar, "测试", PopupResource.PP, 0);
+            _statusPopupManager.EnqueueResource(_bar, "测试", PopupResource.AP, -2);
             Advance(.3f);
             var view = _layer.GetChild(1);
             var content = view.Find("MotionRoot/ContentMask");
@@ -463,17 +464,17 @@ namespace MechStorm.Presentation.Tests
             StringAssert.Contains("AP</color> <color=#FF626B>-2 ↓", label.text);
             Assert.IsFalse(initial.enabled);
             Assert.IsFalse(content.Find("Badge").gameObject.activeSelf);
-            _statusFeed.Clear();
-            _statusFeed.Enqueue(_bar, "再行动");
+            _statusPopupManager.Clear();
+            _statusPopupManager.Enqueue(_bar, "再行动");
             Advance(.08f);
             Assert.IsTrue(view.Find("MotionRoot/Reveal").gameObject.activeSelf);
             Assert.IsTrue(content.Find("Badge").gameObject.activeSelf);
             Assert.IsTrue(initial.enabled);
             Assert.AreEqual("再", initial.text);
             Assert.AreEqual(44, initial.rectTransform.rect.width);
-            _statusFeed.Clear();
-            _statusFeed.EnqueueResource(_bar, "测试", PopupResource.PP, 2);
-            _statusFeed.EnqueueResource(_bar, "测试", PopupResource.AP, 0);
+            _statusPopupManager.Clear();
+            _statusPopupManager.EnqueueResource(_bar, "测试", PopupResource.PP, 2);
+            _statusPopupManager.EnqueueResource(_bar, "测试", PopupResource.AP, 0);
             Advance(.31f);
             StringAssert.Contains("PP</color> <color=#63DB93>+2 ↑", label.text);
             Assert.IsFalse(initial.enabled);
@@ -484,7 +485,7 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void FourthWaitsForFreeSlotAndOtherUnitPlaysImmediately()
         {
-            foreach (var title in new[] { "攻击", "防御", "移动", "恢复" }) _statusFeed.Enqueue(_bar, title);
+            foreach (var title in new[] { "攻击", "防御", "移动", "恢复" }) _statusPopupManager.Enqueue(_bar, title);
             Advance(.29f);
             Assert.AreEqual(2, _layer.childCount);
             Advance(.02f);
@@ -492,14 +493,14 @@ namespace MechStorm.Presentation.Tests
             Advance(.31f);
             Assert.AreEqual(4, _layer.childCount);
             var first = _layer.GetChild(1);
-            _statusFeed.Enqueue((RectTransform)_root.transform, "护盾");
+            _statusPopupManager.Enqueue((RectTransform)_root.transform, "护盾");
             Advance(.01f);
             Assert.AreEqual(5, _layer.childCount);
             Advance(.49f);
             Assert.AreEqual(5, _layer.childCount);
             Assert.AreEqual("恢复", first.Find("MotionRoot/ContentMask/StatusName").GetComponent<TextMeshProUGUI>().text);
-            _statusFeed.Clear();
-            Assert.IsTrue(_statusFeed.IsIdle);
+            _statusPopupManager.Clear();
+            Assert.IsTrue(_statusPopupManager.IsIdle);
             foreach (Transform item in _layer) Assert.IsFalse(item.gameObject.activeSelf);
         }
     }

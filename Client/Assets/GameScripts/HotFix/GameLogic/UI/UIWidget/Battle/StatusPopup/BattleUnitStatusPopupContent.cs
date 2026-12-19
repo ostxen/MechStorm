@@ -6,7 +6,7 @@ namespace GameLogic
     public enum PopupResource { PP, AP }
 
     /// <summary>一次入队只对应一条，值为已提交结果的快照。</summary>
-    internal readonly struct BattleUnitStatusChangeContent
+    internal readonly struct BattleUnitStatusPopupContent
     {
         /// <summary>状态名称或资源来源。</summary>
         public readonly string Title;
@@ -22,7 +22,7 @@ namespace GameLogic
         public readonly int? After;
 
         /// <summary>入队时冻结表现数据。</summary>
-        public BattleUnitStatusChangeContent(string title, Sprite icon, int? before = null, int? after = null, PopupResource? resource = null, int delta = 0)
+        public BattleUnitStatusPopupContent(string title, Sprite icon, int? before = null, int? after = null, PopupResource? resource = null, int delta = 0)
         {
             Title = title;
             Icon = icon;

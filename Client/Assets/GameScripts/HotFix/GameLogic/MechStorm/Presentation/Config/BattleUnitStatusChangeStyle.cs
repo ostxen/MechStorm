@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace GameLogic
+namespace MechStorm.Presentation.Config
 {
     /// <summary>每段从前段实时右端开始，时间相对展开阶段归一化。</summary>
     [System.Serializable]
@@ -37,7 +37,7 @@ namespace GameLogic
     public enum PopupTextOrigin { Start, Progress, Full, Reveal }
 
     /// <summary>阶段时间用秒，段内时间用比例，缩放总时长不改变入队间隔。</summary>
-    public sealed class BattleUnitStatusChangeStyle : ScriptableObject
+    public sealed class BattleUnitStatusPopupStyle : ScriptableObject
     {
         /// <summary>首条展开及旧条让位秒数。</summary>
         [Min(.01f)] public float Expand = .16f;

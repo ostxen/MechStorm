@@ -27,9 +27,9 @@ namespace GameLogic
         private BattleCameraSettings _settings;
 
         /// <summary>窗口所有的表现资源。</summary>
-        private BattleUnitStatusChangeStyle _statusChangeStyle;
+        private BattleUnitStatusPopupStyle _statusPopupStyle;
         /// <summary>同场共享提示实例。</summary>
-        private BattleUnitStatusChangeFeed _statusChangeFeed;
+        private BattleUnitStatusPopupManager _statusPopupManager;
         /// <summary>本场尚未检查的第一条结算记录，与调试回显独立。</summary>
         private int _nextRecoveryLog;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -45,15 +45,15 @@ namespace GameLogic
             _runtime = runtime;
             _nextRecoveryLog = runtime.Session.ActionLogs.Count;
             _settings = settings;
-            var style = await GameModule.Resource.LoadAssetAsync<BattleUnitStatusChangeStyle>(nameof(BattleUnitStatusChangeStyle), cancellationToken);
+            var style = await GameModule.Resource.LoadAssetAsync<BattleUnitStatusPopupStyle>(nameof(BattleUnitStatusPopupStyle), cancellationToken);
             if (cancellationToken.IsCancellationRequested)
             {
                 if (style) GameModule.Resource.UnloadAsset(style);
                 cancellationToken.ThrowIfCancellationRequested();
             }
             if (!style) throw new GameFrameworkException("状态飘条样式加载失败。");
-            _statusChangeStyle = style;
-            _statusChangeFeed = new BattleUnitStatusChangeFeed(this, FindChild($"PopupLayer/{nameof(BattleUnitStatusChangePopup)}").gameObject, style);
+            _statusPopupStyle = style;
+            _statusPopupManager = new BattleUnitStatusPopupManager(this, FindChild($"PopupLayer/{nameof(BattleUnitStatusPopup)}").gameObject, style);
             var bars = FindChild("StatusBarLayer");
             // 单个条目先隐藏，全部绑定完成后由首次投影决定显隐。
             foreach (var pair in runtime.HealthBarAnchors)
@@ -118,25 +118,25 @@ namespace GameLogic
         /// <summary>仅由确认的状态结果触发，不在普通状态刷新时重播。</summary>
         public void ShowStatusPopup(CombatUnit unit, string title, Sprite icon = null)
         {
-            _statusChangeFeed.Enqueue(_nameplates[unit].view.rectTransform, title, icon);
+            _statusPopupManager.Enqueue(_nameplates[unit].view.rectTransform, title, icon);
         }
 
         /// <summary>独立展示一次资源变化。</summary>
         public void ShowResourcePopup(CombatUnit unit, string source, PopupResource resource, int delta)
         {
-            _statusChangeFeed.EnqueueResource(_nameplates[unit].view.rectTransform, source, resource, delta);
+            _statusPopupManager.EnqueueResource(_nameplates[unit].view.rectTransform, source, resource, delta);
         }
 
         /// <summary>只播放数值快照，不推断天赋是否可用。</summary>
         public void ShowValuePopup(CombatUnit unit, string title, int before, int? after = null, Sprite icon = null)
         {
-            _statusChangeFeed.EnqueueValue(_nameplates[unit].view.rectTransform, title, before, after, icon);
+            _statusPopupManager.EnqueueValue(_nameplates[unit].view.rectTransform, title, before, after, icon);
         }
 
         /// <summary>在窗口更新中推进动画，避免同帧多次画布提交造成加速。</summary>
         protected override void OnUpdate()
         {
-            _statusChangeFeed?.Tick(Time.deltaTime);
+            _statusPopupManager?.Tick(Time.deltaTime);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (Input.GetKeyDown(KeyCode.F8)) _actionLogPresenter?.Toggle();
             _actionLogPresenter?.Update(Time.unscaledDeltaTime);
@@ -178,19 +178,19 @@ namespace GameLogic
                 var top = bar.head.position + Vector3.up * bar.anchor.lossyScale.y;
                 bar.view.Project(Vector3.Lerp(bar.anchor.position, top, .5f), _runtime.BattleCamera, uiCamera, scale);
             }
-            _statusChangeFeed.Project();
+            _statusPopupManager.Project();
         }
 
         /// <summary>框架回收子条目与画布，此处只解除外部订阅。</summary>
         protected override void OnDestroy()
         {
             UnityEngine.Canvas.preWillRenderCanvases -= ProjectAll;
-            _statusChangeFeed = null;
+            _statusPopupManager = null;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             _actionLogPresenter = null;
             if (_debugFont) GameModule.Resource.UnloadAsset(_debugFont);
 #endif
-            if (_statusChangeStyle) GameModule.Resource.UnloadAsset(_statusChangeStyle);
+            if (_statusPopupStyle) GameModule.Resource.UnloadAsset(_statusPopupStyle);
             // 窗口可能在异步打开完成、流程传入本场数据之前关闭。
             if (_runtime == null) return;
             _runtime.UnitHit -= Refresh;

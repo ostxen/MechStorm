@@ -1,3 +1,4 @@
+using MechStorm.Presentation.Config;
 using System.Collections.Generic;
 using GameLogic;
 using UnityEditor;
@@ -8,7 +9,7 @@ using UnityEngine.SceneManagement;
 namespace MechStorm.EditorUI
 {
     /// <summary>两份独立试验配置共享模拟序列，只有应用才写入正式样式。</summary>
-    public sealed class BattleUnitStatusChangePreviewWindow : EditorWindow
+    public sealed class BattleUnitStatusPopupPreviewWindow : EditorWindow
     {
         /// <summary>预览复用战斗中的两个模板。</summary>
         private const string Folder = "Assets/AssetRaw/UI/UIWdiget/Battle/";
@@ -46,13 +47,13 @@ namespace MechStorm.EditorUI
         /// <summary>独立保留各页滚动位置。</summary>
         private readonly Vector2[] _scroll = new Vector2[Tabs.Length];
         /// <summary>仅在编辑模式下存在的试验副本。</summary>
-        private readonly BattleUnitStatusChangeStyle[] _drafts = new BattleUnitStatusChangeStyle[2];
+        private readonly BattleUnitStatusPopupStyle[] _drafts = new BattleUnitStatusPopupStyle[2];
         /// <summary>当前正在编辑的方案。</summary>
-        private BattleUnitStatusChangeStyle Style => _drafts[_slot];
+        private BattleUnitStatusPopupStyle Style => _drafts[_slot];
         /// <summary>正式写入目标和队列只读的播放副本。</summary>
-        private BattleUnitStatusChangeStyle _asset, _working;
+        private BattleUnitStatusPopupStyle _asset, _working;
         /// <summary>可载入当前槽位的备选资源。</summary>
-        private BattleUnitStatusChangeStyle _variant;
+        private BattleUnitStatusPopupStyle _variant;
         /// <summary>方案、页签及选中色段的索引。</summary>
         private int _slot, _tab, _band;
         /// <summary>重置序列时的输入来源。</summary>
@@ -64,7 +65,7 @@ namespace MechStorm.EditorUI
         /// <summary>固定分辨率避免拖动分隔条时重建。</summary>
         private RenderTexture _target;
         /// <summary>与战斗共用的播放逻辑。</summary>
-        private BattleUnitStatusChangeFeed _statusFeed;
+        private BattleUnitStatusPopupManager _statusPopupManager;
         /// <summary>为所有模拟条目提供投影锚点。</summary>
         private RectTransform _bar;
         /// <summary>序列播放秒数、全长、栏宽和播放倍率。</summary>
@@ -86,7 +87,7 @@ namespace MechStorm.EditorUI
         [MenuItem("MechStorm/Battle/Floating Feedback/Battle Unit Status Change Preview")]
         public static void Open()
         {
-            var window = GetWindow<BattleUnitStatusChangePreviewWindow>("状态飘条预览");
+            var window = GetWindow<BattleUnitStatusPopupPreviewWindow>("状态飘条预览");
             window.minSize = new Vector2(800, 530);
             window.Show();
         }
@@ -99,7 +100,7 @@ namespace MechStorm.EditorUI
                 EditorGUILayout.HelpBox("请在编辑模式下预览。", MessageType.Info);
                 return;
             }
-            if (_statusFeed == null) CreatePreview();
+            if (_statusPopupManager == null) CreatePreview();
             DrawToolbar();
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -149,7 +150,7 @@ namespace MechStorm.EditorUI
                 if (selected != _slot) Switch(selected);
                 if (GUILayout.Button(_slot == 0 ? "复制 A 到 B" : "复制 B 到 A", EditorStyles.toolbarButton)) CopyOther();
                 GUILayout.Space(10);
-                _variant = (BattleUnitStatusChangeStyle)EditorGUILayout.ObjectField(_variant, typeof(BattleUnitStatusChangeStyle), false,
+                _variant = (BattleUnitStatusPopupStyle)EditorGUILayout.ObjectField(_variant, typeof(BattleUnitStatusPopupStyle), false,
                     GUILayout.MinWidth(92), GUILayout.MaxWidth(230), GUILayout.ExpandWidth(true));
                 using (new EditorGUI.DisabledScope(!_variant))
                     if (GUILayout.Button("载入方案", EditorStyles.toolbarButton)) Load(_variant);
@@ -468,7 +469,7 @@ namespace MechStorm.EditorUI
         }
 
         /// <summary>定位按钮只针对首条，越过首条后不再显示其阶段。</summary>
-        private string Phase(BattleUnitStatusChangeStyle v)
+        private string Phase(BattleUnitStatusPopupStyle v)
         {
             if (Length <= 0) return "无条目";
             if (_elapsed >= Length) return "已结束";
@@ -480,7 +481,7 @@ namespace MechStorm.EditorUI
         }
 
         /// <summary>同一组关键帧在窄栏中分两排，以保留完整按钮文字。</summary>
-        private void DrawMarkers(BattleUnitStatusChangeStyle v)
+        private void DrawMarkers(BattleUnitStatusPopupStyle v)
         {
             bool wrap = position.width - _width < 540;
             using (new EditorGUI.DisabledScope(Length <= 0))
@@ -520,9 +521,9 @@ namespace MechStorm.EditorUI
         }
 
         /// <summary>载入只替换当前槽位，空来源表示默认值。</summary>
-        private void Load(BattleUnitStatusChangeStyle source)
+        private void Load(BattleUnitStatusPopupStyle source)
         {
-            var settings = source ? source : CreateInstance<BattleUnitStatusChangeStyle>();
+            var settings = source ? source : CreateInstance<BattleUnitStatusPopupStyle>();
             EditorUtility.CopySerializedManagedFieldsOnly(settings, Style);
             if (!source) DestroyImmediate(settings);
             _message = source ? "已载入临时方案：" + source.name : "已在临时方案中恢复默认值。";
@@ -553,7 +554,7 @@ namespace MechStorm.EditorUI
         }
 
         /// <summary>新资源不得继承临时副本的隐藏标记。</summary>
-        private BattleUnitStatusChangeStyle CreateVariant()
+        private BattleUnitStatusPopupStyle CreateVariant()
         {
             var copy = Instantiate(Style);
             copy.hideFlags = HideFlags.None;
@@ -567,9 +568,9 @@ namespace MechStorm.EditorUI
             double now = EditorApplication.timeSinceStartup;
             float delta = (float)(now - _last);
             _last = now;
-            if (_paused || _statusFeed == null || Length <= 0) return;
+            if (_paused || _statusPopupManager == null || Length <= 0) return;
             AdvanceTo(Mathf.Min(_elapsed + Mathf.Min(delta, .05f) * _speed, Length));
-            if (_statusFeed.IsIdle)
+            if (_statusPopupManager.IsIdle)
             {
                 if (_loop) Rebuild(0);
                 else _paused = true;
@@ -587,7 +588,7 @@ namespace MechStorm.EditorUI
         /// <summary>按同一入队顺序重放，支持反向拖动。</summary>
         private void Rebuild(float seconds)
         {
-            _statusFeed.Clear();
+            _statusPopupManager.Clear();
             EditorUtility.CopySerializedManagedFieldsOnly(Style, _working);
             if (!_showBackground) _working.Background.a = 0;
             if (!_showSweep)
@@ -598,20 +599,20 @@ namespace MechStorm.EditorUI
                 if (item.Type == Kind.PP || item.Type == Kind.AP)
                 {
                     if (item.Delta == 0) continue;
-                    _statusFeed.EnqueueResource(_bar, item.Title, item.Type == Kind.PP ? PopupResource.PP : PopupResource.AP, item.Delta);
+                    _statusPopupManager.EnqueueResource(_bar, item.Title, item.Type == Kind.PP ? PopupResource.PP : PopupResource.AP, item.Delta);
                 }
                 else
                 {
                     if (string.IsNullOrWhiteSpace(item.Title)) continue;
-                    if (item.Type == Kind.普通状态) _statusFeed.Enqueue(_bar, item.Title, item.Icon);
-                    else _statusFeed.EnqueueValue(_bar, item.Title, item.From, item.Type == Kind.数值变化 ? item.To : (int?)null, item.Icon);
+                    if (item.Type == Kind.普通状态) _statusPopupManager.Enqueue(_bar, item.Title, item.Icon);
+                    else _statusPopupManager.EnqueueValue(_bar, item.Title, item.From, item.Type == Kind.数值变化 ? item.To : (int?)null, item.Icon);
                 }
                 count++;
             }
             _camera.orthographicSize = Mathf.Max(140, (Style.StartOffset + Style.RiseDistance + 70 + (Mathf.Min(count, Style.MaxVisible) - 1) * Style.Spacing) * .5f);
             _camera.transform.position = Vector3.up * (_camera.orthographicSize - 140);
             _elapsed = 0;
-            _endTime = BattleUnitStatusChangeFeed.CalculateBatchDuration(Style, count);
+            _endTime = BattleUnitStatusPopupManager.CalculateBatchDuration(Style, count);
             _sampleTime = 0;
             AdvanceTo(Mathf.Clamp(seconds, 0, Length));
             _last = EditorApplication.timeSinceStartup;
@@ -622,10 +623,10 @@ namespace MechStorm.EditorUI
         private void AdvanceTo(float time)
         {
             double target = time >= Length ? _endTime : time;
-            _statusFeed.Tick(target - _sampleTime);
+            _statusPopupManager.Tick(target - _sampleTime);
             _sampleTime = target;
             _elapsed = time;
-            _statusFeed.Project();
+            _statusPopupManager.Project();
             // 在测宽和动画采样之后隐藏图文，避免改变底板宽度或被下一帧覆盖。
             if (_showContent) return;
             foreach (Transform row in _bar.parent)
@@ -640,7 +641,7 @@ namespace MechStorm.EditorUI
         /// <summary>独立相机渲染正式模板，不写入当前场景。</summary>
         private void CreatePreview()
         {
-            _asset = AssetDatabase.LoadAssetAtPath<BattleUnitStatusChangeStyle>(StylePath);
+            _asset = AssetDatabase.LoadAssetAtPath<BattleUnitStatusPopupStyle>(StylePath);
             _variant = _asset;
             for (int i = 0; i < 2; i++)
             {
@@ -671,7 +672,7 @@ namespace MechStorm.EditorUI
             _bar.anchoredPosition = new Vector2(0, -120);
             var template = Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Folder + "BattleUnitStatusChangePopup.prefab"), canvas.transform, false);
             template.SetActive(false);
-            _statusFeed = new BattleUnitStatusChangeFeed(owner, template, _working);
+            _statusPopupManager = new BattleUnitStatusPopupManager(owner, template, _working);
             SetPreset(_preset);
             Rebuild(0);
         }
@@ -682,8 +683,8 @@ namespace MechStorm.EditorUI
         /// <summary>释放预览场景和独立渲染目标。</summary>
         private void Release()
         {
-            if (_statusFeed == null) return;
-            _statusFeed = null;
+            if (_statusPopupManager == null) return;
+            _statusPopupManager = null;
             foreach (var draft in _drafts) DestroyImmediate(draft);
             DestroyImmediate(_working);
             if (_scene.IsValid()) EditorSceneManager.ClosePreviewScene(_scene);

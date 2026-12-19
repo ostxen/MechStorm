@@ -1,3 +1,4 @@
+using MechStorm.Presentation.Config;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -6,16 +7,16 @@ using UnityEngine.UI;
 namespace GameLogic
 {
     /// <summary>跟随机兵头顶、短暂显示后自动消失的单条状态变化提示。</summary>
-    public sealed class BattleUnitStatusChangePopup : UIWidget
+    public sealed class BattleUnitStatusPopup : UIWidget
     {
         /// <summary>统一控制图文透明度。</summary>
         private CanvasGroup _group;
         /// <summary>独立上移的容器。</summary>
         private RectTransform _motion;
         /// <summary>首条扫光与后续条目共用的主图文。</summary>
-        private ContentLayer _content;
+        private PopupContentView _revealedView;
         /// <summary>扫光覆盖区独立采样，避免改变已扫过部分的透明度。</summary>
-        private ContentLayer _covered;
+        private PopupContentView _coveredView;
         /// <summary>覆盖区左边界相对飘条的比例。</summary>
         private float _left;
         /// <summary>金色扫光的左右边界。</summary>
@@ -38,7 +39,7 @@ namespace GameLogic
         {
             _group = gameObject.GetComponent<CanvasGroup>();
             _motion = FindChildComponent<RectTransform>("MotionRoot");
-            _content = new ContentLayer(this, FindChildComponent<RectTransform>(_motion, "ContentMask"));
+            _revealedView = new PopupContentView(this, FindChildComponent<RectTransform>(_motion, "ContentMask"));
             _reveal = FindChildComponent<RectTransform>(_motion, "Reveal");
             _bands.Add(FindChildComponent<Image>(_reveal, "ColorBandTemplate"));
             _background = FindChildComponent<Image>(_motion, "Background");
@@ -52,18 +53,18 @@ namespace GameLogic
         }
 
         /// <summary>图文和资源共用模板，复用时重设两块文字区域和遮罩尺寸。</summary>
-        internal void Bind(BattleUnitStatusChangeContent data, bool isFirst, BattleUnitStatusChangeStyle style)
+        internal void Bind(BattleUnitStatusPopupContent data, bool isFirst, BattleUnitStatusPopupStyle style)
         {
             _isFirst = isFirst;
-            if (isFirst && _covered == null)
+            if (isFirst && _coveredView == null)
             {
                 var copy = Object.Instantiate((RectTransform)_motion.Find("ContentMask"), _motion, false);
                 copy.name = "CoveredContent";
                 copy.SetSiblingIndex(_reveal.GetSiblingIndex());
-                _covered = new ContentLayer(this, copy);
+                _coveredView = new PopupContentView(this, copy);
             }
-            float width = _content.Bind(data, style, isFirst);
-            if (isFirst) _covered.Bind(data, style, true, width);
+            float width = _revealedView.Bind(data, style, isFirst);
+            if (isFirst) _coveredView.Bind(data, style, true, width);
             rectTransform.sizeDelta = new Vector2(width, 48);
             _background.sprite = style.BackgroundSprite;
             _background.type = _background.hasBorder ? Image.Type.Sliced : Image.Type.Simple;
@@ -73,7 +74,7 @@ namespace GameLogic
         }
 
         /// <summary>模板作为第一段，额外色段只在首次需要时创建。</summary>
-        private void BindBands(BattleUnitStatusChangeStyle style)
+        private void BindBands(BattleUnitStatusPopupStyle style)
         {
             _total = 0;
             for (int i = 0; i < style.Bands.Count; i++)
@@ -107,12 +108,12 @@ namespace GameLogic
         {
             rectTransform.anchoredPosition = bar.anchoredPosition;
             rectTransform.localScale = bar.localScale;
-            if (_isFirst && _reveal.gameObject.activeSelf) _covered.ClipLeft(_left * rectTransform.rect.width * bar.localScale.x);
+            if (_isFirst && _reveal.gameObject.activeSelf) _coveredView.ClipLeft(_left * rectTransform.rect.width * bar.localScale.x);
             if (Visible != bar.gameObject.activeSelf) Visible = bar.gameObject.activeSelf;
         }
 
         /// <summary>展开时裁剪底板，收束时只移动图文和扫光的分界。</summary>
-        internal void Sample(float age, float stack, BattleUnitStatusChangeStyle style)
+        internal void Sample(float age, float stack, BattleUnitStatusPopupStyle style)
         {
             if (_isFirst && age < style.HoldStart)
             {
@@ -123,8 +124,8 @@ namespace GameLogic
                 _reveal.gameObject.SetActive(false);
                 _backgroundClip.anchorMax = Vector2.one;
                 _background.color = style.Background;
-                _content.Sample(1, 1, age, style);
-                if (_isFirst && _left < 1) _covered.FinishSweep();
+                _revealedView.Sample(1, 1, age, style);
+                if (_isFirst && _left < 1) _coveredView.FinishSweep();
                 _left = 1;
             }
             // 等前一条开始让位后再淡入，避免两层文字叠读。
@@ -135,7 +136,7 @@ namespace GameLogic
         }
 
         /// <summary>各段独立计时，宽度累加而非覆盖，收束时分界依次移出右端。</summary>
-        private void SampleSweep(float age, BattleUnitStatusChangeStyle style)
+        private void SampleSweep(float age, BattleUnitStatusPopupStyle style)
         {
             float expand = Mathf.Clamp01(age / style.Expand);
             float sweep = Mathf.Clamp01((age - style.RevealStart) / style.Reveal);
@@ -156,8 +157,8 @@ namespace GameLogic
             _left = left;
             _backgroundClip.anchorMax = new Vector2(style.BackgroundEnd(expand, right), 1);
             float entrance = style.TextEntrance(age);
-            _covered.Sample(right > left ? right : 0, entrance * style.CoveredOpacity, age, style);
-            _content.Sample(left, entrance * Mathf.Lerp(style.CoveredOpacity, 1, style.TextOpacity.Evaluate(sweep)), age, style);
+            _coveredView.Sample(right > left ? right : 0, entrance * style.CoveredOpacity, age, style);
+            _revealedView.Sample(left, entrance * Mathf.Lerp(style.CoveredOpacity, 1, style.TextOpacity.Evaluate(sweep)), age, style);
             _reveal.gameObject.SetActive(right > left);
             _reveal.anchorMin = new Vector2(left, 0);
             _reveal.anchorMax = new Vector2(right, 1);
@@ -177,13 +178,13 @@ namespace GameLogic
         internal void Recycle()
         {
             Visible = false;
-            _content.Recycle();
-            _covered?.Recycle();
+            _revealedView.Recycle();
+            _coveredView?.Recycle();
             _background.sprite = null;
         }
 
         /// <summary>两侧共用同一份入场快照和宽度，只让裁剪范围与透明度不同。</summary>
-        private sealed class ContentLayer
+        private sealed class PopupContentView
         {
             /// <summary>图文只裁剪不拉伸。</summary>
             private readonly RectTransform _mask;
@@ -196,7 +197,7 @@ namespace GameLogic
             /// <summary>无图标时使用首字。</summary>
             private readonly TextMeshProUGUI _initial;
             /// <summary>仅控制被揭示的图文，不影响底板。</summary>
-            private readonly CanvasGroup _content;
+            private readonly CanvasGroup _canvasGroup;
             /// <summary>固定宽度的数值区域。</summary>
             private readonly RectTransform _values;
             /// <summary>共用同一锚点的前后数值。</summary>
@@ -209,14 +210,14 @@ namespace GameLogic
             private readonly GameObject _border;
 
             /// <summary>同一模板的两份图文分别位于扫光下方和扫过区。</summary>
-            public ContentLayer(BattleUnitStatusChangePopup owner, RectTransform mask)
+            public PopupContentView(BattleUnitStatusPopup owner, RectTransform mask)
             {
                 _mask = mask;
                 _clip = _mask.GetComponent<RectMask2D>();
                 _values = owner.FindChildComponent<RectTransform>(_mask, "ValueGroup");
                 _before = owner.FindChildComponent<TextMeshProUGUI>(_values, "Before");
                 _after = owner.FindChildComponent<TextMeshProUGUI>(_values, "After");
-                _content = _mask.GetComponent<CanvasGroup>();
+                _canvasGroup = _mask.GetComponent<CanvasGroup>();
                 _label = owner.FindChildComponent<TextMeshProUGUI>(_mask, "StatusName");
                 _icon = owner.FindChildComponent<Image>(_mask, "Icon");
                 _initial = owner.FindChildComponent<TextMeshProUGUI>(_mask, "Initial");
@@ -225,7 +226,7 @@ namespace GameLogic
             }
 
             /// <summary>只在主图层测量标题，覆盖层沿用主图层宽度。</summary>
-            public float Bind(BattleUnitStatusChangeContent data, BattleUnitStatusChangeStyle style, bool clip, float width = 0)
+            public float Bind(BattleUnitStatusPopupContent data, BattleUnitStatusPopupStyle style, bool clip, float width = 0)
             {
                 _clip.enabled = clip;
                 bool resource = data.Resource.HasValue;
@@ -250,7 +251,7 @@ namespace GameLogic
             }
 
             /// <summary>新旧数值共用固定的右侧空间，10 到 9 时标题不会跳动。</summary>
-            private float BindValue(BattleUnitStatusChangeContent data, BattleUnitStatusChangeStyle style)
+            private float BindValue(BattleUnitStatusPopupContent data, BattleUnitStatusPopupStyle style)
             {
                 _values.gameObject.SetActive(data.Before.HasValue);
                 _changing = data.After.HasValue && data.Before != data.After;
@@ -269,10 +270,10 @@ namespace GameLogic
             }
 
             /// <summary>以左侧为固定排版原点，右界决定裁剪范围。</summary>
-            public void Sample(float end, float alpha, float age, BattleUnitStatusChangeStyle style)
+            public void Sample(float end, float alpha, float age, BattleUnitStatusPopupStyle style)
             {
                 _mask.anchorMax = new Vector2(end, 1);
-                _content.alpha = alpha;
+                _canvasGroup.alpha = alpha;
                 if (_changing) SampleValue(age, style);
             }
 
@@ -293,7 +294,7 @@ namespace GameLogic
             public void FinishSweep() => _mask.anchorMax = Vector2.up;
 
             /// <summary>在停留窗口内交叉淡入淡出，不移动标题。</summary>
-            private void SampleValue(float age, BattleUnitStatusChangeStyle style)
+            private void SampleValue(float age, BattleUnitStatusPopupStyle style)
             {
                 float delay = Mathf.Clamp01(style.ValueDelay);
                 float start = style.HoldStart + style.Hold * delay;
