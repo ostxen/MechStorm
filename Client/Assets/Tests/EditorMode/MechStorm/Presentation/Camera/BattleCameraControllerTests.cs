@@ -2,6 +2,7 @@ using MechStorm.Battle.Data;
 using MechStorm.Battle.Units;
 using MechStorm.Presentation.Board;
 using MechStorm.Presentation.Cameras;
+using MechStorm.Presentation.Config;
 using NUnit.Framework;
 using UnityEngine;
 using Vector2Int = MechStorm.Battle.Foundation.Vector2Int;

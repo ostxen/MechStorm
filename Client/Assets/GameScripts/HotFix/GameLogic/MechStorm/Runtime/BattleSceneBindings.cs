@@ -1,6 +1,5 @@
+using MechStorm.Presentation.Config;
 using System;
-using MechStorm.Presentation.Board;
-using MechStorm.Presentation.Cameras;
 using UnityEngine;
 
 namespace MechStorm.Runtime

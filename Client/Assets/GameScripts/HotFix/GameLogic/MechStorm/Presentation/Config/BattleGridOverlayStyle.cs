@@ -1,7 +1,8 @@
 using System;
+using MechStorm.Presentation.Board;
 using UnityEngine;
 
-namespace MechStorm.Presentation.Board
+namespace MechStorm.Presentation.Config
 {
     /// <summary>统一配置战斗地格标记与移动轮廓的外观。</summary>
     [CreateAssetMenu(menuName = "MechStorm/战斗地格覆盖层样式", fileName = "BattleGridOverlayStyle")]

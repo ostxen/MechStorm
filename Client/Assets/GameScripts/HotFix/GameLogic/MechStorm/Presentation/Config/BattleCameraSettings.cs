@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace MechStorm.Presentation.Cameras
+namespace MechStorm.Presentation.Config
 {
     /// <summary>
     /// 镜头调参数据，运行时只读；不保存场景引用、棋盘边界或本场镜头状态。
