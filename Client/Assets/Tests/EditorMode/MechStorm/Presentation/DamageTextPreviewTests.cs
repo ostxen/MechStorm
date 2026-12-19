@@ -1,3 +1,4 @@
+using MechStorm.Presentation.CombatGlyph;
 using MechStorm.Presentation.Config;
 using System.Collections;
 using System.Collections.Generic;
@@ -92,6 +93,35 @@ namespace MechStorm.Presentation.Tests
             Assert.IsNull(type.GetField("_styles", Flags).GetValue(_window));
             Assert.IsNull(_window.Playback);
             Assert.Throws<System.InvalidOperationException>(() => _window.PlayRange());
+        }
+
+        /// <summary>实际窗口展示辅助线时不改变原有回放或污染正式字形。</summary>
+        [UnityTest]
+        public IEnumerator GlyphProofUsesIsolatedMetricsAndKeepsPlayback()
+        {
+            var type = typeof(FloatingCombatTextPreviewWindow);
+            var panel = type.GetField("_panel", Flags);
+            panel.SetValue(_window, System.Enum.Parse(panel.FieldType, "Glyphs"));
+            type.GetMethod("ResetGlyphProof", Flags).Invoke(_window, null);
+            var copy = (CombatGlyphStyle)type.GetField("_proof", Flags).GetValue(_window);
+            var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<CombatGlyphStyle>(CombatGlyphStyle.AssetPath);
+            Assert.AreNotSame(asset, copy);
+            var playback = _window.Playback;
+            int combo = playback.Combo;
+            float before = asset.DigitMetrics.AdvanceDelta;
+            copy.DigitMetrics.AdvanceDelta += 10;
+            foreach (string sample in new[] { "+850", "+25%", "暴击1500" })
+            {
+                type.GetField("_proofText", Flags).SetValue(_window, sample);
+                type.GetMethod("RebuildProof", Flags).Invoke(_window, null);
+                var run = (CombatGlyphLayout.Run)type.GetField("_proofRun", Flags).GetValue(_window);
+                Assert.AreEqual(sample == "暴击1500" ? 5 : 4, run.Count);
+                _window.Repaint();
+                yield return null;
+            }
+            Assert.AreEqual(before, asset.DigitMetrics.AdvanceDelta);
+            Assert.AreSame(playback, _window.Playback);
+            Assert.AreEqual(combo, playback.Combo);
         }
 
         [UnityTest]
@@ -202,10 +232,13 @@ namespace MechStorm.Presentation.Tests
             void Send(EventType kind, float x, float y) => _window.SendEvent(new Event { type = kind, button = 0, mousePosition = new Vector2(x, y) });
             yield return null;
             yield return null;
-            foreach (int tab in new[] { 1, 2, 0 })
+            var tabs = (string[])type.GetField("Tabs", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            float width = (float)type.GetField("_panelWidth", Flags).GetValue(_window);
+            foreach (int tab in new[] { 1, 2, 3, 0 })
             {
-                Send(EventType.MouseDown, 60 + 108 * tab, 36);
-                Send(EventType.MouseUp, 60 + 108 * tab, 36);
+                float center = 5 + (tab + 0.5f) * (width - 10) / tabs.Length;
+                Send(EventType.MouseDown, center, 36);
+                Send(EventType.MouseUp, center, 36);
                 _window.Repaint();
                 yield return null;
                 Assert.AreEqual(tab, System.Convert.ToInt32(type.GetField("_panel", Flags).GetValue(_window)));

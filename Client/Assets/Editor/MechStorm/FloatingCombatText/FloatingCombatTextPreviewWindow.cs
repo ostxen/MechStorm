@@ -1,4 +1,5 @@
 using Feedback = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.Feedback;
+using MechStorm.Presentation.CombatGlyph;
 using MechStorm.Presentation.Config;
 using System;
 using System.Collections.Generic;
@@ -38,8 +39,21 @@ namespace MechStorm.DamageText.Editor
         private float _interval = 0.08f;
         private bool _duplicates, _paused;
         private double _lastUpdate;
-        private enum Panel { Appearance, Animation, Simulation }
-        private static readonly string[] Tabs = { "外观", "动画", "模拟" };
+        private enum Panel { Appearance, Animation, Simulation, Glyphs }
+        private static readonly string[] Tabs = { "外观", "动画", "模拟", "字形" };
+        private static readonly string[] ProofSamples = { "+850", "+25%", "暴击1500", "弱点850" };
+        private static readonly string[] AlignNames = { "左对齐", "居中", "右对齐" };
+        private CombatGlyphStyle _proof;
+        private CombatGlyphCache _proofCache;
+        private CombatGlyphLayout _proofLayout;
+        private CombatGlyphLayout.Run _proofRun;
+        private Sprite[] _proofSprites;
+        private string[] _metricNames;
+        private int _metricIndex;
+        private float _proofSize = 84, _proofSpacing;
+        private string _proofText = ProofSamples[0], _proofError;
+        private GlyphAlignment _alignment = GlyphAlignment.Center;
+        private bool _showGuides = true;
         private readonly Vector2[] _scroll = new Vector2[Tabs.Length];
         private Panel _panel;
         private float _panelWidth = 335, _dragOffset;
@@ -109,6 +123,7 @@ namespace MechStorm.DamageText.Editor
             _fields?.Dispose();
             _fields = null;
             if (_styles) DestroyImmediate(_styles);
+            if (_proof) DestroyImmediate(_proof);
             if (_scene.IsValid()) EditorSceneManager.ClosePreviewScene(_scene);
             if (Preview) DestroyImmediate(Preview);
         }
@@ -325,6 +340,11 @@ namespace MechStorm.DamageText.Editor
             {
                 GUI.FocusControl(null);
                 _panel = selected;
+                if (_panel == Panel.Glyphs)
+                {
+                    SetPaused(true);
+                    if (!_proof) ResetGlyphProof();
+                }
             }
             using (new GUILayout.AreaScope(new Rect(3, 54, width - 6, position.height - 57)))
             using (var scroll = new EditorGUILayout.ScrollViewScope(_scroll[(int)_panel]))
@@ -337,11 +357,17 @@ namespace MechStorm.DamageText.Editor
                     case Panel.Appearance: DrawAppearance(); break;
                     case Panel.Animation: DrawAnimation(); break;
                     case Panel.Simulation: DrawSimulation(); break;
+                    case Panel.Glyphs: DrawProofSettings(); break;
                 }
                 EditorGUIUtility.labelWidth = labels;
             }
             float x = width + Divider;
             using var main = new GUILayout.AreaScope(new Rect(x, 22, position.width - x, position.height - 22));
+            if (_panel == Panel.Glyphs)
+            {
+                DrawProof(GUILayoutUtility.GetRect(1, 1, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)));
+                return;
+            }
             DrawPreviewToolbar();
             if (!_shared) EditorGUILayout.HelpBox("未找到正式配置，不能应用颜色：" + StylePath, MessageType.Error);
             if (_error != null) EditorGUILayout.HelpBox(_error, MessageType.Error);
@@ -381,6 +407,109 @@ namespace MechStorm.DamageText.Editor
                     EditorGUI.DrawRect(rect, GUIUtility.hotControl == id ? new Color(0.25f, 0.55f, 0.85f) : new Color(0, 0, 0, 0.22f));
                     break;
             }
+        }
+
+        /// <summary>在内存副本上调整度量，不改变正在播放的字形缓存或正式资产。</summary>
+        private void ResetGlyphProof()
+        {
+            if (_proof) DestroyImmediate(_proof);
+            _proof = null;
+            _proofLayout = null;
+            _proofCache = null;
+            _proofError = LoadGlyphs(out var source);
+            if (_proofError != null) return;
+            _proof = Instantiate(source);
+            _proof.hideFlags = HideFlags.HideAndDontSave;
+            _proofSprites = _proof.GetSprites();
+            _metricNames = new string[_proof.Extras.Length + 1];
+            _metricNames[0] = "等宽数字 0～9";
+            for (int i = 0; i < _proof.Extras.Length; i++) _metricNames[i + 1] = _proof.Extras[i].Text;
+            _metricIndex = 0;
+            RebuildProof();
+        }
+
+        /// <summary>只在换词或更改制作像素时重建，字号、对齐和字距直接作用于已有排版。</summary>
+        private void RebuildProof()
+        {
+            _proofCache = _proof.CreateCache();
+            _proofLayout = new CombatGlyphLayout(_proofCache);
+            _proofRun = _proofLayout.Add(_proofText, _proof.ReadGlyph);
+        }
+
+        private void DrawProofSettings()
+        {
+            if (GUILayout.Button("重新读取字形配置并重置")) ResetGlyphProof();
+            if (!_proof)
+            {
+                EditorGUILayout.HelpBox(_proofError, MessageType.Error);
+                return;
+            }
+            EditorGUILayout.HelpBox("只调节字形副本，不写回资产，不改变模拟播放。偏移和步进修正以制作像素计，正 Y 向上。", MessageType.Info);
+            _proofSize = EditorGUILayout.Slider("预览字号", _proofSize, 12, 144);
+            _proofSpacing = EditorGUILayout.Slider("字距", _proofSpacing, -5, 20);
+            _alignment = (GlyphAlignment)GUILayout.Toolbar((int)_alignment, AlignNames);
+            _showGuides = EditorGUILayout.Toggle("显示辅助线", _showGuides);
+            EditorGUI.BeginChangeCheck();
+            using (new EditorGUILayout.HorizontalScope())
+                foreach (string sample in ProofSamples)
+                    if (GUILayout.Button(sample)) { _proofText = sample; GUI.changed = true; }
+            _metricIndex = EditorGUILayout.Popup("调节字形", _metricIndex, _metricNames);
+            if (GUILayout.Button("查看所选字形"))
+            {
+                _proofText = _metricIndex == 0 ? "0123456789" : _proof.Extras[_metricIndex - 1].Text;
+                GUI.changed = true;
+            }
+            _proof.CenterAboveBaseline = EditorGUILayout.Slider("中心高于基线", _proof.CenterAboveBaseline, -_proof.SourceSize, _proof.SourceSize);
+            var metrics = _metricIndex == 0 ? _proof.DigitMetrics : _proof.Extras[_metricIndex - 1].Metrics;
+            float width = _metricIndex == 0 ? _proof.Digits[0].rect.width : _proof.Extras[_metricIndex - 1].Sprite.rect.width;
+            metrics.AdvanceDelta = EditorGUILayout.Slider("步进修正", metrics.AdvanceDelta, 1 - width, width);
+            metrics.Offset = EditorGUILayout.Vector2Field("绘制偏移", metrics.Offset);
+            if (EditorGUI.EndChangeCheck())
+            {
+                if (_metricIndex == 0) _proof.DigitMetrics = metrics;
+                else _proof.Extras[_metricIndex - 1].Metrics = metrics;
+                RebuildProof();
+            }
+            EditorGUILayout.LabelField($"{_proofText}  ·  {_proofRun.Count} 字形  ·  宽 {_proofRun.Measure(_proofSize, _proofSpacing):0.##}");
+            EditorGUILayout.HelpBox("蓝色：共同基线和锚点。黄色：各字形逻辑步进。绿色：原画布边界。超出视区时请调小字号。", MessageType.None);
+        }
+
+        /// <summary>使用实际排版、裁边顶点和图集 UV；IMGUI 的 Y 轴与排版方向相反。</summary>
+        private void DrawProof(Rect area)
+        {
+            if (Event.current.type != EventType.Repaint || _proofLayout == null) return;
+            GUI.BeginGroup(area);
+            EditorGUI.DrawRect(new Rect(0, 0, area.width, area.height), new Color(0.045f, 0.07f, 0.11f));
+            float baseline = area.height / 2;
+            float anchor = _alignment == GlyphAlignment.Center ? area.width / 2 : _alignment == GlyphAlignment.Left ? 20 : area.width - 20;
+            float left = CombatGlyphLayout.Left(_proofRun, anchor, _proofSize, _proofSpacing, _alignment);
+            if (_showGuides)
+            {
+                EditorGUI.DrawRect(new Rect(0, baseline, area.width, 1), Color.cyan);
+                EditorGUI.DrawRect(new Rect(anchor, 0, 1, area.height), Color.cyan);
+            }
+            for (int i = 0; i < _proofRun.Count; i++)
+            {
+                float x = left + _proofLayout.Position(_proofRun, i, _proofSize, _proofSpacing, out int index);
+                var quad = _proofCache.GetQuad(index);
+                var image = new Rect(x + quad.xMin * _proofSize, baseline - quad.yMax * _proofSize, quad.width * _proofSize, quad.height * _proofSize);
+                GUI.DrawTextureWithTexCoords(image, _proofCache.AtlasTexture, _proofCache.GetUV(index));
+                if (!_showGuides) continue;
+                var sprite = _proofSprites[index];
+                float scale = _proofSize / _proof.SourceSize;
+                var origin = new Vector2(image.xMin, image.yMax) - Vector2.Scale(sprite.textureRectOffset, new Vector2(scale, -scale));
+                var canvas = new Rect(origin.x, origin.y - sprite.rect.height * scale, sprite.rect.width * scale, sprite.rect.height * scale);
+                EditorGUI.DrawRect(new Rect(canvas.x, canvas.y, canvas.width, 1), Color.green);
+                EditorGUI.DrawRect(new Rect(canvas.x, canvas.yMax, canvas.width, 1), Color.green);
+                EditorGUI.DrawRect(new Rect(canvas.x, canvas.y, 1, canvas.height), Color.green);
+                EditorGUI.DrawRect(new Rect(canvas.xMax, canvas.y, 1, canvas.height), Color.green);
+                float step = _proofCache.GetAdvance(index) * _proofSize;
+                float y = baseline + _proofSize * 0.65f;
+                EditorGUI.DrawRect(new Rect(x - step / 2, y, step, 1), Color.yellow);
+                EditorGUI.DrawRect(new Rect(x - step / 2, y - 4, 1, 9), Color.yellow);
+                EditorGUI.DrawRect(new Rect(x + step / 2, y - 4, 1, 9), Color.yellow);
+            }
+            GUI.EndGroup();
         }
 
         private void DrawAppearance()
