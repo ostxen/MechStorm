@@ -1,36 +1,44 @@
+using Feedback = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.Feedback;
+using MechStorm.Presentation.Config;
 using System;
 using System.Collections.Generic;
-using MechStorm.Presentation.Units;
+using MechStorm.Presentation.FloatingCombatText;
+using MechStorm.Presentation.DamageSummary;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.U2D;
-using Record = MechStorm.DamageText.Editor.DamageTextPlayback.Record;
-using EmphasisMode = MechStorm.DamageText.Editor.DamageTextPlayback.EmphasisMode;
+using Record = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.Record;
+using EmphasisMode = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.EmphasisMode;
 
 namespace MechStorm.DamageText.Editor
 {
     /// <summary>试色与轨迹使用内存副本，只有显式应用时才写入正式配色。</summary>
-    public sealed class DamageTextPreviewWindow : EditorWindow
+    public sealed class FloatingCombatTextPreviewWindow : EditorWindow
     {
-        private const string StylePath = "Assets/AssetRaw/Configs/" + DamageTextStyles.Address + ".asset";
-        private const string DigitAtlas = "Assets/AssetArt/Atlas/Atlas_SingleAtlas_DamageNumber.spriteatlasv2";
+        private const string StylePath = "Assets/AssetRaw/Configs/" + FloatingCombatTextStyles.Address + ".asset";
+        private const string DigitAtlasPath = "Assets/AssetArt/Atlas/Atlas_SingleAtlas_DamageNumber.spriteatlasv2";
         private const string DigitFolder = "Assets/AssetRaw/UIRaw/Atlas/SingleAtlas/DamageNumber/";
         private static readonly int[] Bursts = { 100, 150, 350, 500, 1000 };
         /// <summary>预览列表不包含正式战斗的默认路径，索引不能直接转换为轨迹枚举。</summary>
-        private static readonly DamageTextPath[] Presets = { DamageTextPath.Vertical, DamageTextPath.Fan,
-            DamageTextPath.Radial, DamageTextPath.Ballistic, DamageTextPath.Stages };
+        private static readonly FloatingCombatTextPath[] Presets = { FloatingCombatTextPath.Vertical, FloatingCombatTextPath.Fan,
+            FloatingCombatTextPath.Radial, FloatingCombatTextPath.Ballistic, FloatingCombatTextPath.Stages };
         private static readonly string[] PathNames = { "垂直上浮", "扇形扩散", "全向四散", "抛物线弹射", "溅射停顿上浮" };
         private static readonly string[] MotionNames = { "定向移动", "扩散移动", "停留", "弹道移动" };
         private static readonly string[] SpeedNames = { "0.25×", "0.5×", "1×", "2×", "3×" };
         private static readonly float[] Speeds = { 0.25f, 0.5f, 1, 2, 3 };
         private static readonly string[] EmphasisNames = { "关闭", "全部强调", "固定间隔", "随机概率" };
+        /// <summary>前四项与模拟记录类型同序，混合模式只决定如何生成记录。</summary>
+        private static readonly string[] SampleNames = { "伤害", "治疗", "未命中 · MISS", "闪避", "混合" };
+        private const int Mixed = (int)Feedback.Dodge + 1;
+        private int _sample, _healing = 850;
+        private bool _healingMotion, _missMotion, _dodgeMotion;
         private EmphasisMode _emphasis;
         private int _gap = 1, _probability = 20;
         private int _damage = 1500, _targets = 9, _hits = 14, _speedIndex = 2;
         private int _preset;
-        private readonly HashSet<DamageMotionStage> _collapsed = new();
+        private readonly HashSet<FloatingCombatTextMotionStage> _collapsed = new();
         private float _interval = 0.08f;
         private bool _duplicates, _paused;
         private double _lastUpdate;
@@ -44,16 +52,16 @@ namespace MechStorm.DamageText.Editor
         private bool _normalMotion = true, _emphasisMotion;
         private Scene _scene;
         private Camera _camera;
-        private DamageTextStyles _shared, _asset, _styles;
+        private FloatingCombatTextStyles _shared, _asset, _styles;
         private SerializedObject _fields;
-        private DamageTextPresenter _damageText;
-        private DamageSummaryPresenter _damageSummary;
+        private FloatingCombatTextSystem _floatingCombatText;
+        private DamageSummaryOverlay _damageSummaryOverlay;
         private string _error;
-        public DamageTextPlayback Playback { get; private set; }
+        public FloatingCombatTextPlayback Playback { get; private set; }
         public RenderTexture Preview { get; private set; }
 
-        [MenuItem("MechStorm/Battle/Floating Feedback/Damage Text Preview")]
-        private static void Open() => GetWindow<DamageTextPreviewWindow>("伤害飘字预览").Show();
+        [MenuItem("MechStorm/Battle/Floating Feedback/Floating Combat Text Preview")]
+        private static void Open() => GetWindow<FloatingCombatTextPreviewWindow>("战斗飘字预览").Show();
 
         private void OnEnable()
         {
@@ -71,7 +79,7 @@ namespace MechStorm.DamageText.Editor
             _camera.backgroundColor = new Color(0.045f, 0.07f, 0.11f);
             Preview = new RenderTexture(960, 540, 24) { hideFlags = HideFlags.HideAndDontSave };
             _camera.targetTexture = Preview;
-            _shared = _asset = AssetDatabase.LoadAssetAtPath<DamageTextStyles>(StylePath);
+            _shared = _asset = AssetDatabase.LoadAssetAtPath<FloatingCombatTextStyles>(StylePath);
             ResetStyles();
         }
 
@@ -80,15 +88,15 @@ namespace MechStorm.DamageText.Editor
             ClearPreview();
             _fields?.Dispose();
             if (_styles) DestroyImmediate(_styles);
-            _styles = _asset ? Instantiate(_asset) : CreateInstance<DamageTextStyles>();
+            _styles = _asset ? Instantiate(_asset) : CreateInstance<FloatingCombatTextStyles>();
             _styles.hideFlags = HideFlags.HideAndDontSave;
             _collapsed.Clear();
             var path = _styles.Trajectory;
             _preset = Array.IndexOf(Presets, path.Path);
-            if (_preset < 0) ApplyPreset(DamageTextPath.Vertical);
-            else if (path.Path == DamageTextPath.Stages)
+            if (_preset < 0) ApplyPreset(FloatingCombatTextPath.Vertical);
+            else if (path.Path == FloatingCombatTextPath.Stages)
             {
-                if (_styles.Trajectory.Stages.Count == 0) _styles.Trajectory.Stages.Add(new DamageMotionStage());
+                if (_styles.Trajectory.Stages.Count == 0) _styles.Trajectory.Stages.Add(new FloatingCombatTextMotionStage());
                 _styles.Trajectory.Rebuild();
                 CollapseLaterStages();
             }
@@ -97,7 +105,7 @@ namespace MechStorm.DamageText.Editor
 
         private void OnDisable()
         {
-            ReleasePresenters();
+            ReleaseDisplays();
             _fields?.Dispose();
             _fields = null;
             if (_styles) DestroyImmediate(_styles);
@@ -106,32 +114,35 @@ namespace MechStorm.DamageText.Editor
         }
 
         /// <summary>预设只是编辑起点，组合运动本身不依赖预设编号。</summary>
-        public void ApplyPreset(DamageTextPath preset)
+        public void ApplyPreset(FloatingCombatTextPath preset)
         {
             int index = Array.IndexOf(Presets, preset);
             if (index < 0) throw new ArgumentOutOfRangeException(nameof(preset));
             _preset = index;
             _collapsed.Clear();
             var path = _styles.Trajectory;
-            path.Path = DamageTextPath.Stages;
+            path.Path = FloatingCombatTextPath.Stages;
             path.Stages.Clear();
-            if (preset == DamageTextPath.Stages)
+            if (preset == FloatingCombatTextPath.Stages)
             {
-                path.Stages.Add(new DamageMotionStage { Name = "溅射", Motion = DamageMotion.Spread, Seconds = 0.12f,
+                path.Stages.Add(new FloatingCombatTextMotionStage { Name = "溅射", Motion = FloatingCombatTextMotion.Spread, Seconds = 0.12f,
                     Angle = 360, MinDistance = 35, MaxDistance = 65, Travel = new AnimationCurve(new Keyframe(0, 0, 0, 2), new Keyframe(1, 1)) });
-                path.Stages.Add(new DamageMotionStage { Name = "停留", Motion = DamageMotion.Hold, Seconds = 0.28f });
-                path.Stages.Add(new DamageMotionStage { Travel = new AnimationCurve(new Keyframe(0, 0), new Keyframe(1, 1, 2, 0)) });
+                path.Stages.Add(new FloatingCombatTextMotionStage { Name = "停留", Motion = FloatingCombatTextMotion.Hold, Seconds = 0.28f });
+                path.Stages.Add(new FloatingCombatTextMotionStage { Travel = new AnimationCurve(new Keyframe(0, 0), new Keyframe(1, 1, 2, 0)) });
             }
             else
             {
-                var motion = preset == DamageTextPath.Vertical ? DamageMotion.Directional :
-                    preset == DamageTextPath.Ballistic ? DamageMotion.Ballistic : DamageMotion.Spread;
-                path.Stages.Add(new DamageMotionStage { Name = PathNames[_preset], Motion = motion, Seconds = 0.7f,
-                    Angle = preset == DamageTextPath.Radial ? 360 : 120, MinDistance = 70, MaxDistance = 115 });
+                var motion = preset == FloatingCombatTextPath.Vertical ? FloatingCombatTextMotion.Directional :
+                    preset == FloatingCombatTextPath.Ballistic ? FloatingCombatTextMotion.Ballistic : FloatingCombatTextMotion.Spread;
+                path.Stages.Add(new FloatingCombatTextMotionStage { Name = PathNames[_preset], Motion = motion, Seconds = 0.7f,
+                    Angle = preset == FloatingCombatTextPath.Radial ? 360 : 120, MinDistance = 70, MaxDistance = 115 });
             }
             CollapseLaterStages();
-            SetCurves(_styles.Normal, _asset ? _asset.Normal : new DamageTextStyle());
-            SetCurves(_styles.Emphasis, _asset ? _asset.Emphasis : new DamageTextStyle());
+            SetCurves(_styles.Normal, _asset ? _asset.Normal : new FloatingCombatTextStyle());
+            SetCurves(_styles.Emphasis, _asset ? _asset.Emphasis : new FloatingCombatTextStyle());
+            SetCurves(_styles.Healing, _asset ? _asset.Healing : new FloatingCombatTextStyle());
+            SetCurves(_styles.Miss, _asset ? _asset.Miss : new FloatingCombatTextStyle());
+            SetCurves(_styles.Dodge, _asset ? _asset.Dodge : new FloatingCombatTextStyle());
             RefreshTrajectory();
         }
 
@@ -142,9 +153,9 @@ namespace MechStorm.DamageText.Editor
         }
 
         /// <summary>每个样式拥有独立曲线，不修改来源资产。</summary>
-        private void SetCurves(DamageTextStyle style, DamageTextStyle source)
+        private void SetCurves(FloatingCombatTextStyle style, FloatingCombatTextStyle source)
         {
-            if (Presets[_preset] != DamageTextPath.Stages)
+            if (Presets[_preset] != FloatingCombatTextPath.Stages)
             {
                 style.Scale = new AnimationCurve(source.Scale.keys);
                 style.Opacity = new AnimationCurve(source.Opacity.keys);
@@ -165,7 +176,7 @@ namespace MechStorm.DamageText.Editor
                 int selected = EditorGUILayout.Popup("样式预设", _preset, PathNames);
                 if (GUILayout.Button("还原", GUILayout.Width(44)) || selected != _preset) ApplyPreset(Presets[selected]);
             }
-            if (path.Path != DamageTextPath.Stages) return;
+            if (path.Path != FloatingCombatTextPath.Stages) return;
             EditorGUILayout.LabelField($"单条总时长  {path.Duration:0.###} 秒 · 0° 向上");
             var stages = path.Stages;
             int from = -1, to = -1;
@@ -187,11 +198,11 @@ namespace MechStorm.DamageText.Editor
                 }
                 if (_collapsed.Contains(stage)) continue;
                 stage.Name = EditorGUILayout.TextField("名称", stage.Name);
-                stage.Motion = (DamageMotion)EditorGUILayout.Popup("运动类型", (int)stage.Motion, MotionNames);
+                stage.Motion = (FloatingCombatTextMotion)EditorGUILayout.Popup("运动类型", (int)stage.Motion, MotionNames);
                 stage.Seconds = Mathf.Max(0.01f, EditorGUILayout.FloatField("持续秒数", stage.Seconds));
-                if (stage.Motion == DamageMotion.Hold) continue;
+                if (stage.Motion == FloatingCombatTextMotion.Hold) continue;
                 stage.Direction = EditorGUILayout.Slider("方向", stage.Direction, -180, 180);
-                if (stage.Motion != DamageMotion.Directional)
+                if (stage.Motion != FloatingCombatTextMotion.Directional)
                     stage.Angle = EditorGUILayout.Slider("扩散角度", stage.Angle, 0, 360);
                 using (new EditorGUILayout.HorizontalScope())
                 {
@@ -200,7 +211,7 @@ namespace MechStorm.DamageText.Editor
                     GUILayout.Label("至", GUILayout.Width(16));
                     stage.MaxDistance = Mathf.Max(stage.MinDistance, EditorGUILayout.FloatField(stage.MaxDistance, GUILayout.MinWidth(32)));
                 }
-                if (stage.Motion == DamageMotion.Ballistic)
+                if (stage.Motion == FloatingCombatTextMotion.Ballistic)
                     stage.Gravity = Mathf.Max(0, EditorGUILayout.FloatField("重力（单位/秒²）", stage.Gravity));
                 stage.Travel = EditorGUILayout.CurveField("位移曲线", stage.Travel);
             }
@@ -213,7 +224,7 @@ namespace MechStorm.DamageText.Editor
                 GUI.FocusControl(null);
                 changed = true;
             }
-            if (GUILayout.Button("+ 添加阶段")) { stages.Add(new DamageMotionStage()); changed = true; }
+            if (GUILayout.Button("+ 添加阶段")) { stages.Add(new FloatingCombatTextMotionStage()); changed = true; }
             if (changed) RefreshTrajectory();
         }
 
@@ -236,22 +247,25 @@ namespace MechStorm.DamageText.Editor
             Repaint();
         }
 
-        /// <summary>只提交五种颜色，不能把预览预设的轨迹、曲线或时长写回正式配置。</summary>
-        private void ApplyColors(DamageTextStyles target)
+        /// <summary>只提交各类型和汇总的颜色，不能把预览预设的轨迹、曲线或时长写回正式配置。</summary>
+        private void ApplyColors(FloatingCombatTextStyles target)
         {
             target.Normal.Tint = _styles.Normal.Tint;
             target.Emphasis.Tint = _styles.Emphasis.Tint;
+            target.Healing.Tint = _styles.Healing.Tint;
+            target.Miss.Tint = _styles.Miss.Tint;
+            target.Dodge.Tint = _styles.Dodge.Tint;
             target.HitsTint = _styles.HitsTint;
             target.TotalTint = _styles.TotalTint;
             target.CaptionTint = _styles.CaptionTint;
         }
 
-        private void OnProjectChange() => _shared = AssetDatabase.LoadAssetAtPath<DamageTextStyles>(StylePath);
+        private void OnProjectChange() => _shared = AssetDatabase.LoadAssetAtPath<FloatingCombatTextStyles>(StylePath);
 
         private void RefreshColors()
         {
-            _damageText?.Tick(0);
-            _damageSummary?.Tick(0);
+            _floatingCombatText?.Tick(0);
+            _damageSummaryOverlay?.Tick(0);
             DrawFrame();
             Repaint();
         }
@@ -263,7 +277,7 @@ namespace MechStorm.DamageText.Editor
             using var row = new EditorGUILayout.HorizontalScope(EditorStyles.toolbar);
             GUILayout.Label("配置来源", GUILayout.Width(58));
             EditorGUI.BeginChangeCheck();
-            _asset = (DamageTextStyles)EditorGUILayout.ObjectField(_asset, typeof(DamageTextStyles), false, GUILayout.MinWidth(100), GUILayout.MaxWidth(310));
+            _asset = (FloatingCombatTextStyles)EditorGUILayout.ObjectField(_asset, typeof(FloatingCombatTextStyles), false, GUILayout.MinWidth(100), GUILayout.MaxWidth(310));
             bool changed = EditorGUI.EndChangeCheck();
             if (GUILayout.Button("重置副本", EditorStyles.toolbarButton) || changed) ResetStyles();
             GUILayout.FlexibleSpace();
@@ -283,13 +297,13 @@ namespace MechStorm.DamageText.Editor
                     _error = "配置路径已被其他文件占用：" + StylePath;
                     return;
                 }
-                shared = CreateInstance<DamageTextStyles>();
+                shared = CreateInstance<FloatingCombatTextStyles>();
                 ApplyColors(shared);
                 AssetDatabase.CreateAsset(shared, StylePath);
             }
             else
             {
-                Undo.RecordObject(shared, "应用伤害颜色");
+                Undo.RecordObject(shared, "应用战斗飘字颜色");
                 ApplyColors(shared);
                 EditorUtility.SetDirty(shared);
                 AssetDatabase.SaveAssetIfDirty(shared);
@@ -367,12 +381,15 @@ namespace MechStorm.DamageText.Editor
 
         private void DrawAppearance()
         {
-            EditorGUILayout.LabelField("Oxanium Medium 500", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("数字 · Oxanium  /  文字 · 思源黑体", EditorStyles.boldLabel);
             _fields.Update();
             EditorGUILayout.PropertyField(_fields.FindProperty("FontSize"), new GUIContent("字号（需重播）"));
             if (_fields.ApplyModifiedPropertiesWithoutUndo()) ClearPreview();
-            DrawNumber("Normal", "普通伤害");
-            DrawNumber("Emphasis", "强调伤害");
+            DrawStyle("Normal", "普通伤害");
+            DrawStyle("Emphasis", "强调伤害");
+            DrawStyle("Healing", "治疗");
+            DrawStyle("Miss", "未命中 · MISS");
+            DrawStyle("Dodge", "闪避");
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 EditorGUILayout.LabelField("右侧汇总", EditorStyles.boldLabel);
@@ -383,7 +400,7 @@ namespace MechStorm.DamageText.Editor
             if (_fields.ApplyModifiedPropertiesWithoutUndo()) RefreshColors();
         }
 
-        private void DrawNumber(string field, string title)
+        private void DrawStyle(string field, string title)
         {
             using var box = new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
             EditorGUILayout.LabelField(title, EditorStyles.boldLabel);
@@ -399,6 +416,9 @@ namespace MechStorm.DamageText.Editor
             _fields.Update();
             DrawMotion("Normal", "普通伤害动画", ref _normalMotion);
             DrawMotion("Emphasis", "强调伤害动画", ref _emphasisMotion);
+            DrawMotion("Healing", "治疗动画", ref _healingMotion);
+            DrawMotion("Miss", "未命中动画", ref _missMotion);
+            DrawMotion("Dodge", "闪避动画", ref _dodgeMotion);
             if (_fields.ApplyModifiedPropertiesWithoutUndo()) RefreshTrajectory();
         }
 
@@ -415,19 +435,28 @@ namespace MechStorm.DamageText.Editor
 
         private void DrawSimulation()
         {
-            EditorGUILayout.LabelField("伤害输入", EditorStyles.boldLabel);
-            _damage = Mathf.Max(0, EditorGUILayout.IntField("每条实际伤害", _damage));
+            EditorGUILayout.LabelField("战斗飘字输入", EditorStyles.boldLabel);
+            _sample = EditorGUILayout.Popup("模拟内容", _sample, SampleNames);
+            if (_sample == (int)Feedback.Damage || _sample == Mixed)
+                _damage = Mathf.Max(0, EditorGUILayout.IntField("每条实际伤害", _damage));
+            if (_sample == (int)Feedback.Healing || _sample == Mixed)
+                _healing = Mathf.Max(1, EditorGUILayout.IntField("每条治疗量", _healing));
+            if (_sample == Mixed)
+                EditorGUILayout.HelpBox("按伤害、治疗、MISS、闪避循环，仅正伤害计入右侧汇总。", MessageType.Info);
             _targets = EditorGUILayout.IntSlider("目标数", _targets, 1, 25);
-            _hits = EditorGUILayout.IntSlider("命中段数", _hits, 1, 40);
+            _hits = EditorGUILayout.IntSlider("播放段数", _hits, 1, 40);
             _interval = EditorGUILayout.Slider("段间隔（秒）", _interval, 0, 1);
-            _emphasis = (EmphasisMode)EditorGUILayout.Popup("强调模式", (int)_emphasis, EmphasisNames);
-            if (_emphasis == EmphasisMode.FixedGap)
+            if (_sample == (int)Feedback.Damage || _sample == Mixed)
             {
-                _gap = EditorGUILayout.IntSlider("强调间隔", _gap, 0, 10);
-                EditorGUILayout.LabelField(_gap == 0 ? "0 表示关闭强调" : $"每 {_gap} 条普通后显示 1 条强调（跨目标）", EditorStyles.miniLabel);
+                _emphasis = (EmphasisMode)EditorGUILayout.Popup("强调模式", (int)_emphasis, EmphasisNames);
+                if (_emphasis == EmphasisMode.FixedGap)
+                {
+                    _gap = EditorGUILayout.IntSlider("强调间隔", _gap, 0, 10);
+                    EditorGUILayout.LabelField(_gap == 0 ? "0 表示关闭强调" : $"每 {_gap} 条普通后显示 1 条强调（跨目标）", EditorStyles.miniLabel);
+                }
+                else if (_emphasis == EmphasisMode.Probability)
+                    _probability = EditorGUILayout.IntSlider("强调概率（%）", _probability, 0, 100);
             }
-            else if (_emphasis == EmphasisMode.Probability)
-                _probability = EditorGUILayout.IntSlider("强调概率（%）", _probability, 0, 100);
             EditorGUILayout.LabelField("模拟输入在下次播放时生效", EditorStyles.miniLabel);
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("压力测试 · 同帧发射", EditorStyles.boldLabel);
@@ -444,9 +473,10 @@ namespace MechStorm.DamageText.Editor
         private void DrawPreviewToolbar()
         {
             using var row = new EditorGUILayout.HorizontalScope(EditorStyles.toolbar);
-            if (GUILayout.Button("单次伤害", EditorStyles.toolbarButton)) Play(1, 1, 0);
+            if (GUILayout.Button("单次播放", EditorStyles.toolbarButton)) Play(1, 1, 0);
             if (GUILayout.Button("单体多段", EditorStyles.toolbarButton)) Play(1, _hits, _interval);
-            if (GUILayout.Button("范围伤害", EditorStyles.toolbarButton)) PlayRange();
+            if (GUILayout.Button("范围播放", EditorStyles.toolbarButton)) PlayRange();
+            if (GUILayout.Button("混合对照", EditorStyles.toolbarButton)) PlayMixed();
             GUILayout.FlexibleSpace();
             GUILayout.Label(PathNames[_preset], EditorStyles.miniLabel);
         }
@@ -481,14 +511,21 @@ namespace MechStorm.DamageText.Editor
             GUILayout.Label($"连击 {p?.Combo ?? 0}   总伤害 {p?.Total ?? 0}", EditorStyles.miniLabel);
         }
 
+        /// <summary>同帧四个独立目标，便于直接对比数字、符号和中英文字形。</summary>
+        public void PlayMixed()
+        {
+            _sample = Mixed;
+            Play(4, 1, 0);
+        }
+
         public void PlayRange() => Play(_targets, _hits, _interval);
 
         /// <summary>读取已绑定的源 Sprite，避免 GetSprite 克隆和依赖图集内的排列顺序。</summary>
         private static string LoadDigits(out Sprite[] digits)
         {
             digits = new Sprite[10];
-            var atlas = AssetDatabase.LoadAssetAtPath<SpriteAtlas>(DigitAtlas);
-            if (!atlas) return "未找到伤害数字图集：" + DigitAtlas;
+            var atlas = AssetDatabase.LoadAssetAtPath<SpriteAtlas>(DigitAtlasPath);
+            if (!atlas) return "未找到伤害数字图集：" + DigitAtlasPath;
             for (int i = 0; i < digits.Length; i++)
             {
                 var sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{DigitFolder}DamageNumber_{i}.png");
@@ -507,22 +544,30 @@ namespace MechStorm.DamageText.Editor
         private void Play(int targets, int hits, double interval)
         {
             _error = null;
-            if (_damageText == null)
+            if (_floatingCombatText == null)
             {
                 _error = LoadDigits(out var digits);
                 if (_error != null) return;
-                var atlas = new DamageDigitAtlas(digits);
-                _damageText = new DamageTextPresenter(_camera, atlas, Preview.width, _styles.FontSize, _styles);
+                var atlas = new DigitAtlas(digits);
                 var captions = AssetDatabase.LoadAssetAtPath<Font>("Assets/AssetRaw/Fonts/SourceHanSansSC-Regular.otf");
-                _damageSummary = new DamageSummaryPresenter(_camera, atlas, captions, Preview.width, _styles);
-                Playback = new DamageTextPlayback(_damageText, _styles, _damageSummary);
+                if (!captions)
+                {
+                    _error = "战斗飘字缺少思源黑体。";
+                    return;
+                }
+                _floatingCombatText = new FloatingCombatTextSystem(_camera, atlas, Preview.width, _styles.FontSize, captions, _styles);
+                _damageSummaryOverlay = new DamageSummaryOverlay(_camera, atlas, captions, Preview.width, _styles);
+                Playback = new FloatingCombatTextPlayback(_floatingCombatText, _styles, _damageSummaryOverlay);
             }
             var records = new List<Record>(targets * hits);
             for (int hit = 0; hit < hits; hit++)
             {
                 for (int target = 0; target < targets; target++)
                 {
-                    var record = new Record(hit * targets + target, hit, target, _damage);
+                    int id = hit * targets + target;
+                    var kind = (Feedback)(_sample == Mixed ? id % Mixed : _sample);
+                    int value = kind == Feedback.Healing ? _healing : kind == Feedback.Damage ? _damage : 0;
+                    var record = new Record(id, hit, target, value, kind);
                     records.Add(record);
                     if (_duplicates) records.Add(record);
                 }
@@ -532,18 +577,18 @@ namespace MechStorm.DamageText.Editor
             DrawFrame();
         }
 
-        private void ReleasePresenters()
+        private void ReleaseDisplays()
         {
-            _damageSummary?.Dispose();
-            _damageSummary = null;
-            _damageText?.Dispose();
-            _damageText = null;
+            _damageSummaryOverlay?.Dispose();
+            _damageSummaryOverlay = null;
+            _floatingCombatText?.Dispose();
+            _floatingCombatText = null;
             Playback = null;
         }
 
         public void ClearPreview()
         {
-            ReleasePresenters();
+            ReleaseDisplays();
             _error = null;
             _paused = false;
             DrawFrame();

@@ -1,3 +1,5 @@
+using MechStorm.Presentation.FloatingCombatText;
+using MechStorm.Presentation.DamageSummary;
 using MechStorm.Presentation.Config;
 using System;
 using System.Collections;
@@ -177,8 +179,10 @@ namespace MechStorm.Config.Tests
             var actor = runtime.Session.CurrentCombatUnit;
             var target = runtime.Level.Units.Single(u => u.UnitId == 3);
             var hud = Field<BattleHUDPresenter>(battle, "_hudPresenter");
-            var damageText = Field<DamageTextPresenter>(runtime, "_damageText");
-            var damageSummary = Field<DamageSummaryPresenter>(runtime, "_damageSummary");
+            var damageText = Field<FloatingCombatTextSystem>(runtime, "_floatingCombatText");
+            var damageSummaryOverlay = Field<DamageSummaryOverlay>(runtime, "_damageSummaryOverlay");
+            var attackDamage = Field<AttackDamageSummary>(runtime, "_attackDamage");
+            var consumedFeedbackIds = Field<System.Collections.Generic.HashSet<int>>(runtime, "_consumedFeedbackIds");
             bool Allows(string method) => (bool)typeof(ProcedureBattle).GetMethod(method, Instance).Invoke(battle, null);
             yield return Click<BattleHUDUI>("_menu");
             yield return Until(() => Field<BattleMenuUI>(battle, "_battleMenu") != null, "战斗菜单");
@@ -198,7 +202,7 @@ namespace MechStorm.Config.Tests
             controller.CancelActionSelection();
             Assert.IsFalse(controller.CanConfirmSelectedAction);
             Assert.IsFalse(runtime.Session.AttackTargetCombatUnit(actor).IsSuccess);
-            Assert.Zero(damageSummary.Consumed);
+            Assert.Zero(consumedFeedbackIds.Count);
             Assert.Zero(damageText.Count);
             int durability = target.MechRuntime.CurrentDurability;
             int logs = runtime.Session.ActionLogs.Count;
@@ -210,23 +214,23 @@ namespace MechStorm.Config.Tests
             yield return Until(() => damageText.Count == 1, "零伤命中");
             Assert.AreEqual("0", Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
             Assert.IsNull(Field<AnimationStateHandle>(animations[target], "_fullBodyAction"));
-            Assert.IsFalse(damageSummary.Visible);
-            Assert.Zero(damageSummary.Count);
-            Assert.Zero(damageSummary.Total);
+            Assert.IsFalse(damageSummaryOverlay.Visible);
+            Assert.Zero(attackDamage.Count);
+            Assert.Zero(attackDamage.Total);
             yield return Until(() => !runtime.IsPresentingAction && damageText.Count == 0, "零伤动画结束");
 
             // 只清除本场运行时的标记引用，不改序列或技能资产。
             typeof(BattleRuntime).GetField("_dualSwordHit", Instance).SetValue(runtime, null);
             play.Invoke(runtime, new object[] { BattleActionResult.AttackSucceeded(101, actor, target, 200, 80) });
             Assert.IsNull(Field<object>(runtime, "_pendingHit"));
-            Assert.AreEqual(120, damageSummary.Total);
+            Assert.AreEqual(120, attackDamage.Total);
             Assert.AreEqual(1, damageText.Count);
             Assert.AreEqual("120", Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
             CheckProjections(runtime, damageText, target);
             yield return Until(() => !runtime.IsPresentingAction && damageText.Count == 0, "即时反馈结束");
             play.Invoke(runtime, new object[] { BattleActionResult.AttackSucceeded(102, actor, target, 80, 0) });
-            Assert.AreEqual(80, damageSummary.Total);
-            Assert.AreEqual(1, damageSummary.Count);
+            Assert.AreEqual(80, attackDamage.Total);
+            Assert.AreEqual(1, attackDamage.Count);
             Assert.AreEqual("80", Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
             Assert.AreEqual("Common.Death", Field<AnimationStateHandle>(animations[target], "_fullBodyAction").Id.Value);
             Assert.AreEqual(durability, target.MechRuntime.CurrentDurability);
@@ -235,7 +239,7 @@ namespace MechStorm.Config.Tests
         }
 
         /// <summary>锁定数字年龄，在同一命中快照上检查八档方向和远近极限。</summary>
-        private static void CheckProjections(BattleRuntime runtime, DamageTextPresenter damageText, MechStorm.Battle.Units.CombatUnit target)
+        private static void CheckProjections(BattleRuntime runtime, FloatingCombatTextSystem damageText, MechStorm.Battle.Units.CombatUnit target)
         {
             var camera = runtime.CameraController;
             var settings = Field<BattleCameraSettings>(camera, "_settings");
@@ -295,8 +299,10 @@ namespace MechStorm.Config.Tests
             var session = runtime.Session;
             var camera = runtime.CameraController;
             var animations = Field<IDictionary>(runtime, "_animations");
-            var damageText = Field<DamageTextPresenter>(runtime, "_damageText");
-            var damageSummary = Field<DamageSummaryPresenter>(runtime, "_damageSummary");
+            var damageText = Field<FloatingCombatTextSystem>(runtime, "_floatingCombatText");
+            var damageSummaryOverlay = Field<DamageSummaryOverlay>(runtime, "_damageSummaryOverlay");
+            var attackDamage = Field<AttackDamageSummary>(runtime, "_attackDamage");
+            var consumedFeedbackIds = Field<System.Collections.Generic.HashSet<int>>(runtime, "_consumedFeedbackIds");
             var canvas = Field<BattleHUDUI>(battle, "_hud").Canvas;
             var statusLayer = UIModule.UIRoot.Find(nameof(BattleUnitOverheadUI));
             Assert.AreEqual(runtime.Level.Units.Count, statusLayer.Find("StatusBarLayer").childCount);
@@ -312,9 +318,9 @@ namespace MechStorm.Config.Tests
             Assert.IsNull(canvas.transform.Find("BattleDamageText"));
             Assert.IsNull(canvas.transform.Find("BattleCombo"));
             var numbers = Field<Mesh>(Field<object>(damageText, "_renderer"), "_mesh");
-            var summary = Field<Mesh>(Field<object>(damageSummary, "_renderer"), "_mesh");
+            var summary = Field<Mesh>(Field<object>(damageSummaryOverlay, "_renderer"), "_mesh");
             Assert.Zero(damageText.Count);
-            Assert.Zero(damageSummary.Consumed);
+            Assert.Zero(consumedFeedbackIds.Count);
             var damages = new[] { 150, 50, 150, 150 };
             bool releasedWithSummary = false;
             int delayedHits = 0;
@@ -428,8 +434,8 @@ namespace MechStorm.Config.Tests
                 if (dualSword)
                 {
                     Assert.IsNull(Field<AnimationStateHandle>(victim, "_fullBodyAction"), "起手不应受击");
-                    Assert.Zero(damageSummary.Consumed);
-                    Assert.IsFalse(damageSummary.Visible);
+                    Assert.Zero(consumedFeedbackIds.Count);
+                    Assert.IsFalse(damageSummaryOverlay.Visible);
                     AssertBar(result.DurabilityBefore.Value);
                 }
                 var player = Field<PlayableAnimationController>(animations[actor], "_player");
@@ -484,10 +490,10 @@ namespace MechStorm.Config.Tests
                             Assert.AreEqual(expected, result.DurabilityBefore - result.DurabilityAfter);
                             ((BattleHUDPresenter)hud).RefreshIfChanged(true);
                             runtime.GetType().GetMethod("PlayAttackResult", Instance).Invoke(runtime, new object[] { result });
-                            Assert.AreEqual(1, damageSummary.Consumed);
-                            Assert.AreEqual(1, damageSummary.Count);
-                            Assert.AreEqual(expected, damageSummary.Total);
-                            Assert.IsTrue(damageSummary.Visible && summary.vertexCount == (1 + expected.ToString().Length) * 4);
+                            Assert.AreEqual(1, consumedFeedbackIds.Count);
+                            Assert.AreEqual(1, attackDamage.Count);
+                            Assert.AreEqual(expected, attackDamage.Total);
+                            Assert.IsTrue(damageSummaryOverlay.Visible && summary.vertexCount == (1 + expected.ToString().Length) * 4);
                             Assert.AreEqual(1, damageText.Count);
                             Assert.AreEqual(expected.ToString(), Field<string>(Field<IList>(damageText, "_entries")[0], "Digits"));
                             Assert.AreEqual(expected.ToString().Length * 4, numbers.vertexCount);
@@ -531,11 +537,11 @@ namespace MechStorm.Config.Tests
                 Assert.IsTrue(impact.IsComplete, "受击或死亡未完成便已放行");
                 if (session.IsBattleEnded)
                 {
-                    Assert.IsFalse(damageSummary.Visible);
+                    Assert.IsFalse(damageSummaryOverlay.Visible);
                     Assert.Zero(damageText.Count);
                     Assert.GreaterOrEqual(Time.unscaledTime - observedHit, 1.44f, "最后一击的统计未完整保留和淡出");
                 }
-                else releasedWithSummary |= damageSummary.Visible;
+                else releasedWithSummary |= damageSummaryOverlay.Visible;
             }
             Assert.IsTrue(releasedWithSummary, "普通行动不应等待汇总消失");
             Assert.AreEqual(4, delayedHits, "两台机兵各复用两次双剑攻击");

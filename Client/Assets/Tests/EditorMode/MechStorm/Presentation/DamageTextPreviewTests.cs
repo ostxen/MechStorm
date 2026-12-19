@@ -1,33 +1,33 @@
+using MechStorm.Presentation.Config;
 using System.Collections;
 using System.Collections.Generic;
 using MechStorm.DamageText.Editor;
-using MechStorm.Presentation.Units;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
-using Record = MechStorm.DamageText.Editor.DamageTextPlayback.Record;
-using EmphasisMode = MechStorm.DamageText.Editor.DamageTextPlayback.EmphasisMode;
+using Record = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.Record;
+using EmphasisMode = MechStorm.DamageText.Editor.FloatingCombatTextPlayback.EmphasisMode;
 
 namespace MechStorm.Presentation.Tests
 {
     public sealed class DamageTextPreviewTests
     {
-        private DamageTextPreviewWindow _window;
+        private FloatingCombatTextPreviewWindow _window;
         private int _scenes;
         private const System.Reflection.BindingFlags Flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-        private Camera PreviewCamera => (Camera)typeof(DamageTextPreviewWindow).GetField("_camera", Flags).GetValue(_window);
-        private Mesh OwnedMesh() => DamageTextRenderingTests.OwnedMesh(typeof(DamageTextPreviewWindow).GetField("_damageText", Flags).GetValue(_window));
+        private Camera PreviewCamera => (Camera)typeof(FloatingCombatTextPreviewWindow).GetField("_camera", Flags).GetValue(_window);
+        private Mesh OwnedMesh() => DamageTextRenderingTests.OwnedMesh(typeof(FloatingCombatTextPreviewWindow).GetField("_floatingCombatText", Flags).GetValue(_window));
 
         [SetUp]
         public void Open()
         {
             _scenes = EditorSceneManager.previewSceneCount;
-            _window = ScriptableObject.CreateInstance<DamageTextPreviewWindow>();
+            _window = ScriptableObject.CreateInstance<FloatingCombatTextPreviewWindow>();
             _window.ShowUtility();
             _window.PlayRange();
             _window.SetPaused(true);
-            Assert.NotNull(_window.Playback, typeof(DamageTextPreviewWindow).GetField("_error",
+            Assert.NotNull(_window.Playback, typeof(FloatingCombatTextPreviewWindow).GetField("_error",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(_window) as string);
         }
 
@@ -69,9 +69,9 @@ namespace MechStorm.Presentation.Tests
         [UnityTest]
         public IEnumerator EmphasisModesRespectNormalGapsAndDuplicates()
         {
-            var type = typeof(DamageTextPreviewWindow);
+            var type = typeof(FloatingCombatTextPreviewWindow);
             void Set(string name, object value) => type.GetField(name, Flags).SetValue(_window, value);
-            var styles = (DamageTextStyles)type.GetField("_styles", Flags).GetValue(_window);
+            var styles = (FloatingCombatTextStyles)type.GetField("_styles", Flags).GetValue(_window);
             styles.Normal.Tint = Color.white;
             styles.Emphasis.Tint = Color.red;
             Set("_damage", 8);
@@ -136,10 +136,10 @@ namespace MechStorm.Presentation.Tests
         [UnityTest]
         public IEnumerator TabsAndDividerPreservePausedPlayback()
         {
-            var type = typeof(DamageTextPreviewWindow);
-            var styles = (DamageTextStyles)type.GetField("_styles", Flags).GetValue(_window);
+            var type = typeof(FloatingCombatTextPreviewWindow);
+            var styles = (FloatingCombatTextStyles)type.GetField("_styles", Flags).GetValue(_window);
             _window.position = new Rect(_window.position.position, new Vector2(920, 550));
-            _window.ApplyPreset(DamageTextPath.Stages);
+            _window.ApplyPreset(FloatingCombatTextPath.Stages);
             _window.Scrub(0.26);
             var p = _window.Playback;
             var snapshot = (p.Time, p.Combo, p.Total, p.Active);
@@ -178,18 +178,18 @@ namespace MechStorm.Presentation.Tests
         public IEnumerator PausedTrajectoryChangesKeepHitsAndReplayDeterministically()
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var styles = (DamageTextStyles)typeof(DamageTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
+            var styles = (FloatingCombatTextStyles)typeof(FloatingCombatTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
             var renderer = OwnedMesh();
             var path = styles.Trajectory;
-            Assert.AreEqual(DamageTextPath.Stages, path.Path);
-            Assert.AreEqual(DamageMotion.Directional, path.Stages[0].Motion);
+            Assert.AreEqual(FloatingCombatTextPath.Stages, path.Path);
+            Assert.AreEqual(FloatingCombatTextMotion.Directional, path.Stages[0].Motion);
             var p = _window.Playback;
             var records = new Record[14];
             for (int i = 0; i < records.Length; i++) records[i] = new Record(i, i, 0, 8);
             p.Start(records, 1, 0);
             p.Advance(0.35);
             var initial = renderer.vertices;
-            Vector3[] Switch(DamageTextPath mode)
+            Vector3[] Switch(FloatingCombatTextPath mode)
             {
                 _window.ApplyPreset(mode);
                 var stage = path.Stages[0];
@@ -198,18 +198,18 @@ namespace MechStorm.Presentation.Tests
                 _window.RefreshTrajectory();
                 return renderer.vertices;
             }
-            var up = Switch(DamageTextPath.Vertical);
+            var up = Switch(FloatingCombatTextPath.Vertical);
             Assert.AreEqual(56, up.Length);
             Assert.AreEqual(3.75f, up[0].y - initial[0].y, 0.01f);
             for (int i = 4; i < up.Length; i += 4) Assert.AreEqual(up[0], up[i]);
             var center = up[0] - Vector3.up * 50;
-            var fan = Switch(DamageTextPath.Fan);
+            var fan = Switch(FloatingCombatTextPath.Fan);
             for (int i = 0; i < fan.Length; i += 4)
                 Assert.LessOrEqual(Vector3.Angle(Vector3.up, fan[i] - center), 60.01f);
-            var arc = Switch(DamageTextPath.Ballistic);
+            var arc = Switch(FloatingCombatTextPath.Ballistic);
             for (int i = 0; i < arc.Length; i += 4)
                 Assert.AreEqual(24.5f, fan[i].y - arc[i].y, 0.01f);
-            var radial = Switch(DamageTextPath.Radial);
+            var radial = Switch(FloatingCombatTextPath.Radial);
             var quadrants = new HashSet<int>();
             for (int i = 0; i < radial.Length; i += 4)
             {
@@ -226,9 +226,9 @@ namespace MechStorm.Presentation.Tests
             Assert.AreEqual(14, p.Combo);
             Assert.AreEqual(112, p.Total);
             CollectionAssert.AreEqual(radial, renderer.vertices);
-            _window.ApplyPreset(DamageTextPath.Vertical);
+            _window.ApplyPreset(FloatingCombatTextPath.Vertical);
             CollectionAssert.AreEqual(initial, renderer.vertices);
-            Switch(DamageTextPath.Radial);
+            Switch(FloatingCombatTextPath.Radial);
             p.Start(records, 1, 0);
             p.Advance(0.35);
             CollectionAssert.AreEqual(radial, renderer.vertices);
@@ -241,13 +241,13 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void TrajectoryControlsAndSeparatedHits()
         {
-            var path = new DamageTextTrajectory { Path = DamageTextPath.Fan, Direction = 90, Angle = 0,
+            var path = new FloatingCombatTextTrajectory { Path = FloatingCombatTextPath.Fan, Direction = 90, Angle = 0,
                 MinDistance = 80, MaxDistance = 120, Travel = AnimationCurve.Linear(0, 0, 1, 0.5f) };
             Assert.AreEqual(25, path.Sample(0, 0.5f, 0.35f).x, 0.01f);
             Assert.AreEqual(0, path.Sample(0.8f, 0.5f, 0.35f).y, 0.01f);
             Assert.That(path.Sample(-0.5f, 1, 0.7f).magnitude, Is.InRange(40f, 60f));
             Assert.AreNotEqual(path.Sample(-0.5f, 1, 0.7f), path.Sample(0.5f, 1, 0.7f));
-            path.Path = DamageTextPath.Ballistic;
+            path.Path = FloatingCombatTextPath.Ballistic;
             path.Direction = 0;
             path.Travel = AnimationCurve.Linear(0, 0, 1, 1);
             float peak = path.Sample(0, 0.4f, 0.28f).y;
@@ -255,9 +255,9 @@ namespace MechStorm.Presentation.Tests
             Assert.Less(path.Sample(0, 0.9f, 0.63f).y, peak);
 
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var styles = (DamageTextStyles)typeof(DamageTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
+            var styles = (FloatingCombatTextStyles)typeof(FloatingCombatTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
             var renderer = OwnedMesh();
-            styles.Trajectory.Path = DamageTextPath.Radial;
+            styles.Trajectory.Path = FloatingCombatTextPath.Radial;
             var p = _window.Playback;
             p.Start(new[] { new Record(0, 0, 0, 8), new Record(1, 1, 0, 8) }, 1, 1);
             p.Advance(0.25);
@@ -274,10 +274,10 @@ namespace MechStorm.Presentation.Tests
         public IEnumerator SplashHoldsThenRisesFromEachLandingPoint()
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var styles = (DamageTextStyles)typeof(DamageTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
+            var styles = (FloatingCombatTextStyles)typeof(FloatingCombatTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
             var renderer = OwnedMesh();
             var p = _window.Playback;
-            _window.ApplyPreset(DamageTextPath.Stages);
+            _window.ApplyPreset(FloatingCombatTextPath.Stages);
             var path = styles.Trajectory;
             Assert.AreEqual(0.65f, path.Duration, 0.0001f);
             Assert.AreEqual(1.3f, styles.Normal.Scale.Evaluate(5f / 65), 0.001f);
@@ -325,18 +325,18 @@ namespace MechStorm.Presentation.Tests
             CollectionAssert.AreEqual(landed, renderer.vertices);
             Assert.AreEqual(14, p.Combo);
             Assert.AreEqual(112, p.Total);
-            _window.ApplyPreset(DamageTextPath.Vertical);
+            _window.ApplyPreset(FloatingCombatTextPath.Vertical);
             _window.Scrub(0.25);
             Assert.AreEqual(14, p.Active);
             Assert.AreEqual(1, path.Stages.Count);
-            Assert.AreEqual(DamageMotion.Directional, path.Stages[0].Motion);
+            Assert.AreEqual(FloatingCombatTextMotion.Directional, path.Stages[0].Motion);
         }
 
         /// <summary>回退和重新跨过多次命中后，统计只包含当前时刻前的唯一记录。</summary>
         [Test]
         public void ScrubbingOverlappingHitsRespectsSlowMotionAndDuplicates()
         {
-            _window.ApplyPreset(DamageTextPath.Stages);
+            _window.ApplyPreset(FloatingCombatTextPath.Stages);
             var p = _window.Playback;
             var records = new List<Record>();
             for (int i = 0; i < 14; i++)
@@ -373,13 +373,13 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void EditableStagesUseLocalTimeAndActualPreviousEndpoint()
         {
-            var path = new DamageTextTrajectory { Path = DamageTextPath.Stages };
-            var hold = new DamageMotionStage { Motion = DamageMotion.Hold, Seconds = 0.5f };
-            var arc = new DamageMotionStage { Motion = DamageMotion.Ballistic, Direction = 90, Angle = 0,
+            var path = new FloatingCombatTextTrajectory { Path = FloatingCombatTextPath.Stages };
+            var hold = new FloatingCombatTextMotionStage { Motion = FloatingCombatTextMotion.Hold, Seconds = 0.5f };
+            var arc = new FloatingCombatTextMotionStage { Motion = FloatingCombatTextMotion.Ballistic, Direction = 90, Angle = 0,
                 Seconds = 0.5f, MinDistance = 100, MaxDistance = 100, Gravity = 160, Travel = AnimationCurve.Linear(0, 0.25f, 1, 0.75f) };
             path.Stages.Add(hold);
             path.Stages.Add(arc);
-            path.Stages.Add(new DamageMotionStage());
+            path.Stages.Add(new FloatingCombatTextMotionStage());
             path.Rebuild();
             Assert.AreEqual(Vector2.zero, path.Sample(0, 0, 0.5f));
             Assert.Less(Vector2.Distance(new Vector2(50, -20), path.Sample(0, 0, 1)), 0.001f);
@@ -394,14 +394,14 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void PresetMenuResetsToVertical()
         {
-            var type = typeof(DamageTextPreviewWindow);
+            var type = typeof(FloatingCombatTextPreviewWindow);
             const System.Reflection.BindingFlags shared = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
             const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var presets = (DamageTextPath[])type.GetField("Presets", shared).GetValue(null);
+            var presets = (FloatingCombatTextPath[])type.GetField("Presets", shared).GetValue(null);
             var names = (string[])type.GetField("PathNames", shared).GetValue(null);
             CollectionAssert.AreEqual(new[] { "垂直上浮", "扇形扩散", "全向四散", "抛物线弹射", "溅射停顿上浮" }, names);
-            CollectionAssert.AreEqual(new[] { DamageTextPath.Vertical, DamageTextPath.Fan, DamageTextPath.Radial,
-                DamageTextPath.Ballistic, DamageTextPath.Stages }, presets);
+            CollectionAssert.AreEqual(new[] { FloatingCombatTextPath.Vertical, FloatingCombatTextPath.Fan, FloatingCombatTextPath.Radial,
+                FloatingCombatTextPath.Ballistic, FloatingCombatTextPath.Stages }, presets);
             for (int i = 0; i < presets.Length; i++)
             {
                 _window.ApplyPreset(presets[i]);
@@ -409,18 +409,18 @@ namespace MechStorm.Presentation.Tests
             }
             type.GetMethod("ResetStyles", instance).Invoke(_window, null);
             Assert.AreEqual(0, type.GetField("_preset", instance).GetValue(_window));
-            var path = ((DamageTextStyles)type.GetField("_styles", instance).GetValue(_window)).Trajectory;
-            Assert.AreEqual(DamageTextPath.Stages, path.Path);
+            var path = ((FloatingCombatTextStyles)type.GetField("_styles", instance).GetValue(_window)).Trajectory;
+            Assert.AreEqual(FloatingCombatTextPath.Stages, path.Path);
             Assert.AreEqual(1, path.Stages.Count);
-            Assert.AreEqual(DamageMotion.Directional, path.Stages[0].Motion);
+            Assert.AreEqual(FloatingCombatTextMotion.Directional, path.Stages[0].Motion);
             Assert.Zero(path.Stages[0].Direction);
         }
 
         [Test]
         public void PaletteRefreshesPausedFrameAndCopiesOnlyColors()
         {
-            var type = typeof(DamageTextPreviewWindow);
-            var target = ScriptableObject.CreateInstance<DamageTextStyles>();
+            var type = typeof(FloatingCombatTextPreviewWindow);
+            var target = ScriptableObject.CreateInstance<FloatingCombatTextStyles>();
             try
             {
                 Assert.AreEqual(new Color32(255, 69, 65, 255), (Color32)target.Emphasis.Tint);
@@ -428,8 +428,8 @@ namespace MechStorm.Presentation.Tests
                 type.GetField("_asset", Flags).SetValue(_window, target);
                 type.GetMethod("ResetStyles", Flags).Invoke(_window, null);
                 _window.PlayRange();
-                var styles = (DamageTextStyles)type.GetField("_styles", Flags).GetValue(_window);
-                var summary = type.GetField("_damageSummary", Flags).GetValue(_window);
+                var styles = (FloatingCombatTextStyles)type.GetField("_styles", Flags).GetValue(_window);
+                var summary = type.GetField("_damageSummaryOverlay", Flags).GetValue(_window);
                 var captions = (Mesh)summary.GetType().GetField("_captions", Flags).GetValue(summary);
                 _window.Playback.Start(new[] { new Record(1, 0, 0, 1), new Record(2, 0, 1, 2) }, 2, 0, EmphasisMode.FixedGap, gap: 1);
                 _window.Scrub(0.25);
@@ -459,7 +459,7 @@ namespace MechStorm.Presentation.Tests
                 Assert.AreEqual(styles.TotalTint, target.TotalTint);
                 Assert.AreEqual(styles.CaptionTint, target.CaptionTint);
                 Assert.AreEqual(2, target.Normal.Duration);
-                Assert.AreEqual(DamageTextPath.Original, target.Trajectory.Path);
+                Assert.AreEqual(FloatingCombatTextPath.Original, target.Trajectory.Path);
             }
             finally
             {
@@ -472,7 +472,7 @@ namespace MechStorm.Presentation.Tests
         public void PackedDigitsUseOneMeshAndRespectTrimSpacingAndTint()
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var styles = (DamageTextStyles)typeof(DamageTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
+            var styles = (FloatingCombatTextStyles)typeof(FloatingCombatTextPreviewWindow).GetField("_styles", flags).GetValue(_window);
             Assert.AreEqual(1, PreviewCamera.scene.rootCount);
             var renderer = OwnedMesh();
             var owned = OwnedMesh();
@@ -605,9 +605,9 @@ namespace MechStorm.Presentation.Tests
         [Test]
         public void ReplaysAllSpeedAndBurstPresets()
         {
-            var styles = (DamageTextStyles)typeof(DamageTextPreviewWindow).GetField("_styles",
+            var styles = (FloatingCombatTextStyles)typeof(FloatingCombatTextPreviewWindow).GetField("_styles",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(_window);
-            styles.Trajectory.Path = DamageTextPath.Radial;
+            styles.Trajectory.Path = FloatingCombatTextPath.Radial;
             var p = _window.Playback;
             foreach (int targets in new[] { 1, 5, 9, 25 })
             {
@@ -643,9 +643,9 @@ namespace MechStorm.Presentation.Tests
         }
 
         /// <summary>测量同一预览实例的生成和动画更新，不把输入准备、像素读回或断言算入帧耗时。</summary>
-        [TestCase(DamageTextPath.Vertical)]
-        [TestCase(DamageTextPath.Stages)]
-        public void MeasurePlaybackAndRecycling(DamageTextPath preset)
+        [TestCase(FloatingCombatTextPath.Vertical)]
+        [TestCase(FloatingCombatTextPath.Stages)]
+        public void MeasurePlaybackAndRecycling(FloatingCombatTextPath preset)
         {
             _window.ApplyPreset(preset);
             var p = _window.Playback;

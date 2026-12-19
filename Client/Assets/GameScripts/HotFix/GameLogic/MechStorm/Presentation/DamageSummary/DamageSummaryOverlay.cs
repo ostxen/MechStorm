@@ -1,43 +1,44 @@
+using MechStorm.Presentation.FloatingCombatText;
+using MechStorm.Presentation.Config;
 using System;
-using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
-namespace MechStorm.Presentation.Units
+namespace MechStorm.Presentation.DamageSummary
 {
-    /// <summary>一次攻击内所有目标共享计数，数字消失不撤销已经消费的伤害。</summary>
-    public sealed class DamageSummaryPresenter : IDisposable
+    /// <summary>显示传入的连击和累计伤害快照，不参与记录消费。</summary>
+    public sealed class DamageSummaryOverlay : IDisposable
     {
         private const float PulseSeconds = 0.16f;
         private const float HoldSeconds = 1.2f;
         private const float FadeSeconds = 0.25f;
-        private readonly HashSet<int> _records = new();
+        /// <summary>待绘制快照，统计值由上游提供。</summary>
+        private int _hitCount;
+        /// <summary>与连击次数同一帧提交的累计值。</summary>
+        private long _total;
         /// <summary>中文为动态字体，图集可能因其他窗口申请新字符而重新排版。</summary>
         private const int CaptionSize = 48;
         private readonly Font _font;
-        private readonly DamageTextStyles _styles;
+        private readonly FloatingCombatTextStyles _styles;
         private readonly Mesh _captions;
         private readonly Vector3[] _vertices = new Vector3[20];
         private readonly Vector2[] _uv = new Vector2[20];
         private readonly Color32[] _colors = new Color32[20];
-        private readonly DamageTextRenderer _renderer;
+        private readonly FloatingCombatTextRenderer _renderer;
         private float _pulseAge, _finishAge, _alpha;
         private bool _finished, _dirty;
         private string _hits, _damage;
         private readonly Camera _camera;
 
-        public int Count { get; private set; }
-        public long Total { get; private set; }
-        public int Consumed => _records.Count;
         public bool Visible => _alpha > 0;
 
-        public DamageSummaryPresenter(Camera camera, DamageDigitAtlas digits, Font captions, float width, DamageTextStyles styles)
+        public DamageSummaryOverlay(Camera camera, DigitAtlas digits, Font captions, float width, FloatingCombatTextStyles styles)
         {
             _camera = camera;
             _font = captions;
             _styles = styles;
-            _renderer = new DamageTextRenderer(camera, width, digits, "BattleCombo");
+            _renderer = new FloatingCombatTextRenderer(camera, width, digits, "BattleCombo");
             _captions = new Mesh { name = "BattleComboCaptions", hideFlags = HideFlags.HideAndDontSave };
             _captions.vertices = _vertices;
             var triangles = new int[30];
@@ -96,27 +97,21 @@ namespace MechStorm.Presentation.Units
             }
         }
 
-        public void BeginAttack()
+        /// <summary>清除上一轮的显示状态。</summary>
+        public void Clear()
         {
-            _records.Clear();
-            Count = 0;
-            Total = 0;
             _dirty = _finished = false;
             _alpha = 0;
             _renderer.Submit(true);
         }
 
-        /// <summary>返回值同时控制局部飘字。零伤害可显示一次，但不增加有效连击。</summary>
-        public bool TryRecord(int recordId, int damage)
+        /// <summary>同帧多段只在 Tick 中格式化最后一次快照。</summary>
+        public void Show(int hits, long total)
         {
-            if (damage < 0) throw new ArgumentOutOfRangeException(nameof(damage));
-            if (_finished || !_records.Add(recordId)) return false;
-            if (damage == 0) return true;
-            Count++;
-            Total += damage;
+            _hitCount = hits;
+            _total = total;
             _dirty = true;
             _pulseAge = 0;
-            return true;
         }
 
         /// <summary>仅显式结束才启动保留时间，长段间隔不应触发淡出。</summary>
@@ -133,8 +128,8 @@ namespace MechStorm.Presentation.Units
             bool changed = _dirty;
             if (_dirty)
             {
-                _hits = Count.ToString(CultureInfo.InvariantCulture);
-                _damage = Total.ToString(CultureInfo.InvariantCulture);
+                _hits = _hitCount.ToString(CultureInfo.InvariantCulture);
+                _damage = _total.ToString(CultureInfo.InvariantCulture);
                 _alpha = 1;
                 _dirty = false;
             }
