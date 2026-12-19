@@ -19,6 +19,24 @@
 | 配置类（Luban） | `TbXxx` / `Xxx`（行数据） | `TbItem` / `Item` |
 | 内存池对象 | 实现 `IMemory` | `DamageInfo : IMemory` |
 
+#### 按主要职责选择类型后缀
+
+先判断对象对调用方负责什么，再选择后缀。以下是项目内的命名约定，不要求为统一词尾而拆类、增加抽象层或改变程序集。
+
+| 后缀 | 主要职责 | 项目示例 |
+|---|---|---|
+| `System` | 独立推进一套完整的功能流程，如接收播放请求、推进寿命、投影和动画、提交绘制。并不要求是全局单例或框架模块。 | `FloatingCombatTextSystem` |
+| `Manager` | 协调多个对象或通道，分配和复用共享资源。 | `BattleUnitStatusPopupManager` |
+| `Presenter` | MVP 中解释业务结果、协调交互并决定 View 显示什么、何时刷新。纯绘制或动画对象不使用此后缀。 | `BattleUnitOverheadPresenter` |
+| `Renderer` | 负责底层绘制，如字形排版、网格构建和渲染提交。 | `FloatingCombatTextRenderer` |
+| `Overlay` | 在场景或界面上叠加一组视觉信息，可负责其显隐、布局和动画，不限定 UGUI 或 Mesh 实现。 | `DamageSummaryOverlay` |
+| `Feed` | 播放单个连续消息流，管理该流的显示条目及其布局。 | `UnitStatusPopupFeed` |
+| `Scheduler` | 处理时间、容量、放行和溢出规则，不负责绘制。 | `NotificationScheduler` |
+| `Summary` | 保存指定范围的汇总结果并负责累计，不处理界面显示。 | `AttackDamageSummary` |
+| `Style` / `Styles` | 单种表现样式用 `Style`，一组相关样式用 `Styles`。 | `FloatingCombatTextStyle` / `FloatingCombatTextStyles` |
+
+例如，同屏多条飘字独立播放，主职责是运行整套飘字流程，用 `System`；多个机兵各自播放一条消息流并共享控件池，协调这些流的对象用 `Manager`。单次攻击累计的伤害属于 `Summary`，画面右侧显示该结果的对象属于 `Overlay`。
+
 #### UI 类型按主要职责命名
 
 先确定框架角色，再判断**整个控件**对外提供什么。独立开关、由框架管理的 `UIWindow` 用 `XxxUI`。`UIWidget` 是生命周期基类，不是必选后缀。子控件按 **准确的专用名 → Item → Widget** 顺序选择，业务名在前，只保留一个角色后缀。
@@ -38,6 +56,13 @@
 - 看主要职责，不看实例数量、是否动态创建、是否使用对象池或是否有可点击的子节点。武器选项是 `WeaponItem`，固定武器位置是 `WeaponSlot`；行动顺序组件管理多个行动顺序条目。铭牌含耐久条，但铭牌本身不是 `Bar`。
 - 不叠加 `BarWidget`、`ButtonItem`、`NameplateBar` 等后缀。`m_item_` 是生成器识别子控件的节点前缀，不要求业务类型以 `Item` 结尾。
 - 主脚本文件与类型同名。按类型名加载的独立预制体与类型同名；布局变体保留区分标识。改名时同步绑定来源（如 `UIBindComponent` 的类名）、生成的 partial 与引用、资源地址、节点查找路径、预览和测试。保留资源 GUID，不改变绑定顺序。
+- MVP 的 Presenter 按功能模块放在 `GameLogic/Presenter/<模块>/`，例如 `Presenter/Battle/`。窗口和控件留在 `UI/UIWindow/`、`UI/UIWidget/`；只管理子控件、动画或对象池的显示对象随所属 UI 存放。
+
+#### 战斗表现配置
+
+- 镜头、棋盘覆盖、伤害飘字、单位状态飘条等表现配置脚本归 `GameLogic/MechStorm/Presentation/Config/`，命名空间为 `MechStorm.Presentation.Config`。不在 UIWidget 目录定义样式，也不与 `MechStorm/Config/` 的 Luban 战斗数据转换混放。
+- `Style` 用于视觉外观、布局和动画参数；一组样式可用复数 `Styles`。`Settings` 用于系统行为参数，例如 `BattleCameraSettings`。表现配置不得反向依赖 `GameLogic` 的窗口、运行时或业务对象。
+- 脚本归属与资源地址分别管理。移动脚本保留 GUID，不随脚本目录改动 `.asset` 加载地址或将场景内嵌参数改成独立资产。
 
 #### 字段与方法
 

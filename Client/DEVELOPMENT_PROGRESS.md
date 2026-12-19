@@ -1,5 +1,55 @@
 # MechStorm 开发进度
 
+### 数字图集命名与反馈记录去重（2026-12-19）
+- `DigitAtlas` 保留原数字图集脚本 GUID。正式战斗与预览分别持有 `HashSet<int> _consumedFeedbackIds`，使用 `Add` 去重，按原时机在攻击开始、重播或定位重建时清空。同步引用及反射字段，删除冗余包装。仅静态核对，未调用编译或测试。
+
+### 战斗飘字系统与伤害汇总叠加层命名（2026-12-19）
+- `FloatingCombatTextSystem` 负责局部飘字运行，`DamageSummaryOverlay` 负责右侧汇总显示，`AttackDamageSummary` 仍负责统计。同步字段、预览工具、反射引用和任务说明；`naming-rules.md` 新增按职责选择后缀的约定。已静态核对旧类型引用、两份脚本 GUID 与差异格式，未调用编译或测试。
+
+### 战斗飘字配置地址统一（2026-12-19）
+- 正式配置迁移为 `Assets/AssetRaw/Configs/FloatingCombatTextStyles.asset`，按文件名寻址，运行时与预览共用 `FloatingCombatTextStyles.Address`。保留资产 GUID 和样式参数。仅静态核对，未编译、重建资源包或运行测试。
+
+### 通用战斗飘字第一阶段（2026-12-19，代码已调整，待用户确认后测试）
+- 任务及验收条件见 `BATTLE_DAMAGE_FEEDBACK_TASKS.md` 顶部 FCT-01～11。FCT-01～09 已完成源码调整及静态核对；未主动调用 Unity 编译、运行预览或执行测试。FCT-10 等用户确认迭代完成后再进行，FCT-11 按真实结算契约另行接入。
+- `FloatingCombatTextManager` 统一管理局部数字、带符号数值和文字。`FloatingCombatTextRenderer` 使用数字图集与动态字体两条绘制路径。`CombatFeedbackRecords` 在分发前去重，`AttackDamageSummary` 累计正伤害，`DamageSummaryDisplay` 仅处理右侧显示。正式战斗沿用实际耐久差，保留命中时点、双时钟和末击等待；状态飘条保持独立。
+- 预览菜单 `MechStorm/Battle/Floating Feedback/Floating Combat Text Preview` 增加治疗、MISS、闪避、混合对照。仅模拟，不新增战斗规则。原六个脚本 GUID 保留，样式仍由 `DamageTextStyles` 地址加载，未改正式资产内容。待验证字形对齐、动画、拖动、去重、汇总、性能、末击和重战。
+
+### 伤害反馈显示类命名（2026-12-19）
+- 机兵伤害飘字与攻击汇总分别改名为 `DamageTextDisplay`、`DamageSummaryDisplay`，区分 MVP 展示决策与底层 `DamageTextRenderer` 绘制。同步运行时、播放、预览及测试的类型引用。静态核对两个脚本 GUID 不变，源码仅替换类型标识符，未调用编译和测试。
+
+### 战斗 Presenter 目录整理（2026-12-19）
+- 将 `BattleHUDPresenter`、`BattleUnitOverheadPresenter`、`BattleActionLogPresenter` 迁入 `GameLogic/Presenter/Battle/`，同步 UI 目录规范。已静态核对原脚本和配套 `.meta` 内容不变，未调用编译或测试。
+
+### 短时通知播放流命名（2026-12-19）
+- 通知流基类统一为 `NotificationFeed`、`StackedNotificationFeed`，测试类同步为 `NotificationFeedTests`。保留 `Presentation` 目录和三个脚本 GUID。仅静态核对名称与引用，未运行测试。
+
+### 机兵状态飘条管理器命名（2026-12-19）
+- 窗口级管理器改名为 `BattleUnitStatusPopupManager`，单台机兵的播放流改名为 `UnitStatusPopupFeed`。同步头顶窗口、预览工具和测试的引用，保留原脚本 GUID，不改飘条样式与播放逻辑。Unity 编译通过，`BattleUnitStatusChangeTests` 28/28 通过。
+
+### 战斗头顶窗口 MVP 分层（2026-12-19）
+
+- `ProcedureBattle` 创建并释放 `BattleUnitOverheadPresenter`。Presenter 订阅单位命中和状态变化，决定耐久、AP 和已行动标记的刷新时机。命中前不提前刷新目标耐久，行动表现和阵营提示结束后才按结算记录显示实际恢复的 AP。
+- `BattleUnitOverheadUI` 按单位 ID 接收显示数据，保留铭牌、飘条通道、对象池、投影与显示资源。开发版 F8 开关和更新由窗口转发给 `BattleActionLogPresenter`，调试日志与 AP 提示各自维护读取进度。
+- Unity 编译通过。关卡一 `BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean` 通过（1/1），覆盖命中、回合交接、AP 飘条、重战和离场；新增调试回调开关及旧订阅解除断言。通过回调验证，未模拟物理按键。退出后 `MechAnimationLab` 场景未变脏。
+
+### 短时通知表现目录（2026-12-19）
+- 将 TransientNotifications/Display 与对应命名空间恢复为 Presentation，保留精简的 Notification 类型名。目录及三个脚本 GUID 不变，Unity 编译通过，NotificationPresenterTests 8/8 通过。
+
+### 短时通知内部命名精简（2026-12-19）
+- 保留 TransientNotifications 领域名，内部 Presentation 改为 Display。调度器、表现基类、堆叠表现、条目、溢出策略、堆叠运动与方向、调试流统一使用 Notification 作为核心词；保持 TContent/TView、业务类和 MechStorm/Presentation 不变。
+- 原目录、5 个运行时脚本和 2 个测试脚本 GUID 均保留。Unity 编译通过，NotificationSchedulerTests 11、NotificationPresenterTests 8、BattleUnitStatusChangeTests 28 项全部通过。
+
+### 飘条图文视图命名（2026-12-19）
+- BattleUnitStatusChangePopup 的私有嵌套类改名 PopupContentView，显露区与覆盖区分别使用 _revealedView 和 _coveredView，内部透明度组件改为 _canvasGroup。仅修改标识符，保留双层裁剪、动画和预制体。Unity 编译通过，BattleUnitStatusChangeTests 28/28 通过。
+
+### 战斗状态飘条脚本归类（2026-12-19）
+- 将 BattleUnitStatusChangePopup、BattleUnitStatusChangeContent、BattleUnitStatusChangeFeed 集中到 GameLogic/UI/UIWidget/Battle/StatusPopup/。常驻铭牌、头顶窗口、表现配置与编辑器工具仍按原职责存放。
+- 三份源码和各自的 .meta 内容不变，原路径引用核对通过，Unity 编译状态无错误。仅同程序集目录调整，未重跑用例。
+
+### 战斗表现配置归类（2026-12-18）
+- BattleCameraSettings、BattleGridOverlayStyle、DamageTextStyles、BattleUnitStatusChangeStyle 及同文件辅助类型统一至 MechStorm/Presentation/Config，命名空间 MechStorm.Presentation.Config。飘条样式转入既有表现程序集；镜头保留场景内嵌参数，三份样式资产路径及内容不变。更新调用端和命名规则。
+- Unity 编译、四个脚本 GUID、三份样式绑定通过；镜头参数、镜头控制、飘字渲染、飘字预览、状态飘条、关卡一回归依次通过 27、38、8、17、28、1 项。场景未脏。
+
 ### 职业天赋恢复 AP 接入战斗飘条（2026-12-18）
 - 第二回合起，在阵营提示及前一行动表现完成后，BattleUnitOverheadUI 按顺序消费已提交的 ActionPointRestored 记录。按 NextUnitId 定位机兵，使用 AP 前后值的正差展示「职业天赋 AP +N ↑」。满 AP 不显示，普通刷新不重播，与 F8 调试日志独立。不改变回合、AP 结算或样式资源。
 - Unity 编译通过。关卡一 BattlePresentationTimingTests.LastHitWaitsForBothUnitsAndRestartIsClean 1/1 通过：仅测试中在首轮预先消耗 1 AP，第二轮核对实际恢复、飘条文本、铭牌位置、自然退场与刷新不重复；满 AP 对照只保留隐藏模板。测试后原场景干净。
